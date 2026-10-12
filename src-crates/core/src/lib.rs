@@ -51,3 +51,7 @@ mod ml;
 /// File extraction APIs.
 #[cfg(feature = "extraction")]
 pub mod extraction;
+
+/// File-content search APIs.
+#[cfg(feature = "search")]
+pub mod search;

@@ -12,9 +12,9 @@ pub struct ExtractionConfig {
     pub return_content: bool,
     /// Include structured content parts in the result.
     pub return_parts: bool,
-    /// OCR configuration for image extraction.
+    /// OCR configuration for image extraction; `None` skips images.
     #[cfg(feature = "ocr")]
-    pub ocr: crate::ocr::OcrEngineOptions,
+    pub ocr: Option<crate::ocr::OcrEngineOptions>,
 }
 
 impl Default for ExtractionConfig {
@@ -24,7 +24,7 @@ impl Default for ExtractionConfig {
             return_content: false,
             return_parts: false,
             #[cfg(feature = "ocr")]
-            ocr: crate::ocr::OcrEngineOptions::default(),
+            ocr: Some(crate::ocr::OcrEngineOptions::default()),
         }
     }
 }

@@ -41,8 +41,8 @@ pub struct ExtractionOptions {
     pub return_content: bool,
     /// Return structured parts.
     pub return_parts: bool,
-    /// OCR configuration for image extraction.
-    pub ocr: OcrEngineOptions,
+    /// OCR configuration for image extraction; `None` skips images.
+    pub ocr: Option<OcrEngineOptions>,
 }
 
 /// Extraction result.
@@ -220,7 +220,7 @@ impl From<ExtractionOptions> for core_extraction::ExtractionConfig {
             return_metadata: value.return_metadata,
             return_content: value.return_content,
             return_parts: value.return_parts,
-            ocr: value.ocr.into(),
+            ocr: value.ocr.map(Into::into),
         }
     }
 }

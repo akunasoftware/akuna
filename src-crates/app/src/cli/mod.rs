@@ -1,7 +1,7 @@
 //! Command-line interface commands.
 
 mod extraction;
-mod indexing;
+mod grep;
 
 use crate::tracing::{LOG_LEVELS, setup_tracing};
 use anyhow::Result;
@@ -24,8 +24,8 @@ enum Command {
     /// Extract structured metadata & content from a file.
     Extract(extraction::ExtractCommand),
 
-    /// Index contents of a directory for search.
-    Index(indexing::IndexCommand),
+    /// Search file contents for a pattern.
+    Grep(grep::GrepCommand),
 }
 
 /// Runs the parsed CLI command.
@@ -35,6 +35,6 @@ pub async fn run() -> Result<()> {
 
     match cli.command {
         Command::Extract(command) => command.run().await,
-        Command::Index(command) => command.run().await,
+        Command::Grep(command) => command.run().await,
     }
 }

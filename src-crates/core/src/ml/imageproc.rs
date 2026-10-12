@@ -81,7 +81,7 @@ pub(crate) fn resize_linear_cv2(
     // `>> 4` and packed to i16, combined with `mulhi16` (`(a*b) >> 16`) and a
     // saturating add, then `(t + 2) >> 2` and saturated to `u8`.
     let mut out = RgbImage::new(dst_w as u32, dst_h as u32);
-    let out_raw = out.as_mut();
+    let out_raw: &mut [u8] = out.as_mut();
     for (dy, &(sy0, sy1, b0, b1)) in yc.iter().enumerate() {
         let r0 = sy0 * dst_stride;
         let r1 = sy1 * dst_stride;
@@ -140,7 +140,7 @@ pub(crate) fn resize_cubic_cv2(
     let row_stride = sw * 3;
 
     let mut out = RgbImage::new(dst_w as u32, dst_h as u32);
-    let out_raw = out.as_mut();
+    let out_raw: &mut [u8] = out.as_mut();
     for (dy, (yi, yw)) in yc.iter().enumerate() {
         for (dx, (xi, xw)) in xc.iter().enumerate() {
             let out_base = (dy * dst_w + dx) * 3;

@@ -1,10 +1,10 @@
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 
 use crate::detection::{
-    models::magika::MagikaModel, vendor::model as vendor_model, DetectionOrigin,
+    DetectionOrigin, models::magika::MagikaModel, vendor::model as vendor_model,
 };
 use crate::ml::backend::{
-    active_device, cpu_device, gpu_available, gpu_device, Backend,
+    Backend, active_device, cpu_device, gpu_available, gpu_device,
 };
 use crate::testkit::run_with_model_stack;
 
@@ -39,7 +39,7 @@ const MODEL_INPUTS: [&[u8]; 4] = [
 
 #[test]
 fn gpu_convolution_matches_native() -> Result<()> {
-    use burn::tensor::{module::conv1d, ops::ConvOptions, Tensor, TensorData};
+    use burn::tensor::{Tensor, TensorData, module::conv1d, ops::ConvOptions};
 
     use crate::detection::models::magika::{
         CHANNELS_PER_TOKEN, CONV_KERNEL, CONV_OUT_CHANNELS, TOKENS_PER_BLOCK,

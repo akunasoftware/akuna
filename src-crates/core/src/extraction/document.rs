@@ -162,11 +162,14 @@ async fn extract_content(
             return Err(unsupported_file_type(metadata));
         }
 
-        // Images use OCR when the feature is enabled.
+        // Images use OCR when configured.
         #[cfg(feature = "ocr")]
         "image/heic" | "image/heif" | "image/jpeg" | "image/png"
         | "image/webp" => {
-            return extractors::ocr::extract_bytes(bytes, &_config.ocr).await;
+            return match &_config.ocr {
+                Some(ocr) => extractors::ocr::extract_bytes(bytes, ocr).await,
+                None => Err(unsupported_file_type(metadata)),
+            };
         }
 
         // Remaining detected text goes through generic parser fallback.

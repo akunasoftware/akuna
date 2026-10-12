@@ -29,6 +29,15 @@ serde_json = "1.0.150"
 utoipa = "5.5.0"
 ignore = "0.4.33"
 
+# Search machinery (upstream ripgrep crates)
+grep-regex = "0.1.14"
+grep-searcher = "0.1.17"
+grep-printer = "0.3.1"
+termcolor = "1.4"
+
+# Testing
+tempfile = "3"
+
 # ML infra
 tokenizers = "0.22.2"
 onnx-ir = "0.21.0-pre.3"

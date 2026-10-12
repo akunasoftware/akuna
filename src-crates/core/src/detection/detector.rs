@@ -7,7 +7,7 @@ use burn_dispatch::DispatchDevice;
 
 use crate::detection::models::magika::MagikaModel;
 use crate::detection::vendor::model as vendor_model;
-#[cfg(any(feature = "extraction", test))]
+#[cfg(any(feature = "extraction", feature = "search", test))]
 use crate::detection::vendor::{content, file::TypeInfo as VendorTypeInfo};
 use crate::detection::{DetectionError, FileType};
 use crate::ml::backend::{self, Backend};
@@ -19,7 +19,7 @@ static DEFAULT_MODEL: Mutex<Option<Arc<MagikaModel<Backend>>>> =
     Mutex::new(None);
 
 // Files not well supported by Magika.
-#[cfg(any(feature = "extraction", test))]
+#[cfg(any(feature = "extraction", feature = "search", test))]
 const NIX: VendorTypeInfo = VendorTypeInfo {
     label: "nix",
     mime_type: "text/x-nix",
@@ -71,12 +71,10 @@ impl FileTypeDetector {
         self.model.identify_bytes(bytes)
     }
 
-    /// Identifies valid UTF-8 from a known filename extension.
-    #[cfg(any(feature = "extraction", test))]
-    pub(crate) fn identify_utf8_extension(
-        extension: &str,
-        bytes: &[u8],
-    ) -> Option<FileType> {
+    /// Identifies a file type from a known filename extension, without
+    /// touching file bytes. Only text-like types have extension rules.
+    #[cfg(any(feature = "extraction", feature = "search", test))]
+    pub(crate) fn identify_extension(extension: &str) -> Option<FileType> {
         let extension = extension.trim_start_matches('.');
         let lowercase = extension
             .bytes()
@@ -106,8 +104,18 @@ impl FileTypeDetector {
             "nix" => &NIX,
             _ => return None,
         };
-        std::str::from_utf8(bytes).ok()?;
         Some(FileType::ruled_info(info))
+    }
+
+    /// Identifies valid UTF-8 from a known filename extension.
+    #[cfg(any(feature = "extraction", test))]
+    pub(crate) fn identify_utf8_extension(
+        extension: &str,
+        bytes: &[u8],
+    ) -> Option<FileType> {
+        let file_type = Self::identify_extension(extension)?;
+        std::str::from_utf8(bytes).ok()?;
+        Some(file_type)
     }
 
     /// Identifies the file type of a file path (blocking).

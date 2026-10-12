@@ -39,6 +39,7 @@ Every AI/ML model in this library is ported to full Rust-native inference using 
 | [`extraction`](./src-crates/core/src/extraction/) | Text & Code   | `html` / `xhtml` / `xml` / `rss` / `rtf` / `md` / `csv` etc.                 |
 |                                                   | Office        | `pdf` / `doc` / `docx` / `pptx` / `epub`                                     |
 |                                                   | Images (OCR)  | `png` / `jpg` / `heic` / `webp`                                              |
+| [`search`](./src-crates/core/src/search/)         | Grep          | regex over plain text + extracted documents (`akuna grep`)                   |
 | [`ocr`](./src-crates/core/src/ocr/)               | Detection     | `PP-OCRv6` — tiny / small / medium                                           |
 |                                                   | Recognition   | `PP-OCRv6` — tiny / small / medium                                           |
 |                                                   | Layout        | `PP-DocLayoutV3`                                                             |

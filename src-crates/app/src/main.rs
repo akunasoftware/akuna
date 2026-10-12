@@ -5,6 +5,7 @@
 //! ```text
 //! akuna --help
 //! akuna extract ./notes.md --metadata --text
+//! akuna grep -i "invoice" ~/Documents
 //! ```
 
 mod cli;

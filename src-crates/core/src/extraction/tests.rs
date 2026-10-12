@@ -92,6 +92,29 @@ async fn cleans_temporary_file_after_write_cancellation()
     Ok(())
 }
 
+// Encrypted fixture committed until the hosted corpus gains one; AES-128
+// covers the legacy key-derivation path behind pdf_oxide's legacy-crypto.
+const ENCRYPTED_FIXTURE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/text.encrypted.pdf"
+);
+
+#[tokio::test]
+async fn extracts_passwordless_encrypted_pdf() -> Result<(), FileExtractionError>
+{
+    let extraction = extract_file(
+        &PathBuf::from(ENCRYPTED_FIXTURE),
+        &ExtractionConfig {
+            return_content: true,
+            ..Default::default()
+        },
+    )
+    .await?;
+    let text = extraction.text.expect("encrypted pdf text");
+    assert!(text.contains("Meditations"), "text: {text}");
+    Ok(())
+}
+
 #[tokio::test]
 async fn extracts_documents() -> Result<(), FileExtractionError> {
     for name in [
@@ -507,8 +530,12 @@ fn extracts_images_with_ocr() {
                         .collect::<Vec<_>>()
                         .join("\n\n")
                 );
-                let recognition_engine =
-                    config.ocr.recognition_model.to_string();
+                let recognition_engine = config
+                    .ocr
+                    .as_ref()
+                    .expect("ocr configured")
+                    .recognition_model
+                    .to_string();
                 // HEIC types resolve through the misdetection override rule.
                 let detection_engine = if name.ends_with(".heic") {
                     "rule"
