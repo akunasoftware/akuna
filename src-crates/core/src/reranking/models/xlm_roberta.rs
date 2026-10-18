@@ -227,6 +227,7 @@ where
     let files = download_hf_model_files(
         repo_id,
         "model.safetensors",
+        None,
         cache_dir,
         "reranker model",
     )

@@ -50,7 +50,7 @@ protobuf = "3.7.2"
 safetensors = "0.7.0"
 burn = { version = "0.21.0", default-features = false, features = ["std"] }
 burn-dispatch = { version = "0.21.0", default-features = false, features = ["webgpu", "flex", "std"] }
-burn-store = { version = "0.21.0", default-features = false, features = ["std", "safetensors", "pytorch"] }
+burn-store = { version = "0.21.0", default-features = false, features = ["std", "safetensors"] }
 hf-hub = { version = "0.5.0", default-features = false, features = ["tokio", "ureq", "rustls-tls"] }
 image = { version = "0.25.9", default-features = false, features = ["jpeg", "png", "webp"] }
 # Pure-Rust HEIC/HEIF decoder (the `image` crate has no HEIC support); only

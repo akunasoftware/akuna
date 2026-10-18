@@ -8,15 +8,17 @@ use burn::nn::{
 };
 use burn::tensor::{Bool, Int, Tensor, backend::Backend};
 
-use crate::ml::transformer::{BertEncoder, EncoderConfig, bert_encoder_remap};
-use burn_store::{KeyRemapper, ModuleSnapshot, PytorchStore};
+use burn_store::{
+    KeyRemapper, ModuleSnapshot, PyTorchToBurnAdapter, SafetensorsStore,
+};
 use serde::Deserialize;
 use tokenizers::{Tokenizer, TruncationParams};
 
-use crate::embedding::models::bert::{
-    download_hf_model_with_weights, normalize_l2, prompt_sentences,
+use crate::embedding::models::bert::{normalize_l2, prompt_sentences};
+use crate::ml::text::{
+    cls_pooling, download_hf_model_files, xlm_roberta_position_ids,
 };
-use crate::ml::text::{cls_pooling, xlm_roberta_position_ids};
+use crate::ml::transformer::{BertEncoder, EncoderConfig, bert_encoder_remap};
 
 type TokenizedPairs<B> = (Tensor<B, 2, Int>, Tensor<B, 2>, Tensor<B, 2, Int>);
 
@@ -195,9 +197,16 @@ pub(crate) async fn load_pretrained_xlm_roberta_embedding<B>(
 where
     B: Backend,
 {
-    let files =
-        download_hf_model_with_weights(repo_id, "pytorch_model.bin", cache_dir)
-            .await?;
+    // Main has no SafeTensors; pin https://huggingface.co/BAAI/bge-m3/discussions/130.
+    // All 391 tensors match the original checkpoint exactly; upstream parity covers loading.
+    let files = download_hf_model_files(
+        repo_id,
+        "model.safetensors",
+        Some("9a0624b896d81da7492a910ffa53731274b6cf3d"),
+        cache_dir,
+        "embedding model",
+    )
+    .await?;
     let config = XlmRobertaConfig::load_from_hf(&files.config_path)?;
     let mut model = config.init(device);
     load_pretrained_weights(&mut model, &files.weights_path)?;
@@ -237,8 +246,8 @@ fn load_pretrained_weights<B: Backend>(
 
     let remapper = KeyRemapper::from_patterns(key_mappings)
         .context("failed to create embedding weight remapper")?;
-    let mut store = PytorchStore::from_file(checkpoint_path.as_ref())
-        .map_indices_contiguous(false)
+    let mut store = SafetensorsStore::from_file(checkpoint_path.as_ref())
+        .with_from_adapter(PyTorchToBurnAdapter)
         .remap(remapper);
 
     model.load_from(&mut store).with_context(|| {

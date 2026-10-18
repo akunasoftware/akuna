@@ -27,10 +27,37 @@
 - Adversarial review approved the fix.
 - Workspace tests pass (110 passed, one intentionally ignored).
   Formatting, dependency-use, compile, clippy, docs and standalone-feature checks pass.
-- `ws-check.sh` remains blocked by ZIP 8.6 advisories
-  (`RUSTSEC-2026-0367`, `0368`, `0369`).
-  Burn-store 0.21 requires ZIP 8; ZIP 9 needs a broader Burn-stack upgrade.
+- `ws-check.sh` now passes, including dependency advisories.
   Rustls was minimally updated from 0.23.45 to patched 0.23.46.
+
+## Burn upgrade assessment
+
+- WIP checkpoint: `f4fafcb`.
+- Tried latest published Burn 0.22.0 with existing features and no source edits.
+  `cargo check --workspace --all-features` failed with 26 initial errors.
+- Tensor API removes the backend generic (`Tensor<B, D>` becomes `Tensor<D>`).
+  `burn::tensor::backend::Backend` is gone; linear algebra needs `linalg` enabled.
+  Migration touches shared ML helpers and detection/embedding/reranking/OCR models.
+- Cargo-deny also rejects the new `Apache-2.0 WITH LLVM-exception` dependency.
+  Policy was not changed.
+- Updated compatible `office_oxide`/`rbook` releases use ZIP 9, but
+  `burn-store 0.22 → pytorch-reader 0.22 → zip 8.6` still fails advisories.
+- Trial dependency edits reverted; Burn remains 0.21.
+  A future upgrade needs an explicit API migration.
+
+## ZIP cleanup completed
+
+- Ponytail reviewers chose removal over a vendored Burn-store patch.
+- Removed Burn-store's `pytorch` feature; kept its format-independent adapter.
+  BGE-M3 now uses SafeTensors from conversion PR #130, pinned to
+  `9a0624b896d81da7492a910ffa53731274b6cf3d` for all model assets.
+- Reviewer compared cached PyTorch/SafeTensors checkpoints:
+  all 391 tensors match exactly in keys, dtype, shape and values.
+- Fresh FFI bindings passed the existing BGE-M3 SentenceTransformers parity case
+  at its committed `1e-4` tolerance (multilingual, batch/single, truncation).
+- Updated `office_oxide` to 0.1.15 and `rbook` to 0.7.12, both using ZIP 9.
+  `pdf_oxide` remains latest 0.3.78; Burn remains 0.21.
+- Final ponytail review approved; workspace check/test gates pass.
 
 ## Open decisions
 

@@ -264,18 +264,14 @@ pub(crate) async fn download_hf_model(
     repo_id: &str,
     cache_dir: Option<PathBuf>,
 ) -> Result<HfModelFiles> {
-    download_hf_model_with_weights(repo_id, "model.safetensors", cache_dir)
-        .await
-}
-
-/// Resolves BERT-family model assets.
-pub(crate) async fn download_hf_model_with_weights(
-    repo_id: &str,
-    weights_file: &str,
-    cache_dir: Option<PathBuf>,
-) -> Result<HfModelFiles> {
-    download_hf_model_files(repo_id, weights_file, cache_dir, "embedding model")
-        .await
+    download_hf_model_files(
+        repo_id,
+        "model.safetensors",
+        None,
+        cache_dir,
+        "embedding model",
+    )
+    .await
 }
 
 fn load_pretrained_weights<B: Backend>(

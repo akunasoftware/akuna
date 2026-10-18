@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use burn::tensor::{Tensor, backend::Backend};
-use hf_hub::api::tokio::ApiBuilder;
+use hf_hub::{Repo, RepoType, api::tokio::ApiBuilder};
 
 /// Resolved model asset paths.
 #[derive(Debug, Clone)]
@@ -16,6 +16,7 @@ pub(crate) struct HfModelFiles {
 pub(crate) async fn download_hf_model_files(
     repo_id: &str,
     weights_file: &str,
+    revision: Option<&str>,
     cache_dir: Option<PathBuf>,
     context: &str,
 ) -> Result<HfModelFiles> {
@@ -27,7 +28,14 @@ pub(crate) async fn download_hf_model_files(
     let api = builder.build().with_context(|| {
         format!("failed to initialize Hugging Face API for {context}")
     })?;
-    let repo = api.model(repo_id.to_string());
+    let repo = api.repo(match revision {
+        Some(revision) => Repo::with_revision(
+            repo_id.to_string(),
+            RepoType::Model,
+            revision.to_string(),
+        ),
+        None => Repo::model(repo_id.to_string()),
+    });
 
     let config_path = repo.get("config.json").await.with_context(|| {
         format!("failed to fetch {context} config for {repo_id}")
