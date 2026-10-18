@@ -17,6 +17,12 @@
 /// Package name used for platform integration.
 pub const PACKAGE_NAME: &str = "akuna";
 
+/// Shared application configuration.
+pub mod config;
+
+/// Index configuration and feature-gated indexing APIs.
+pub mod indexing;
+
 /// Shared crate-local test helpers.
 #[cfg(all(
     test,

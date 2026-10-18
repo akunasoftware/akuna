@@ -3,9 +3,13 @@
 mod extraction;
 mod grep;
 
-use crate::tracing::{LOG_LEVELS, setup_tracing};
+use std::sync::Arc;
+
+use akuna_core::{config::AppConfig, indexing};
 use anyhow::Result;
 use clap::{Parser, Subcommand};
+
+use crate::tracing::{LOG_LEVELS, setup_tracing};
 
 /// Parsed top-level CLI input.
 #[derive(Parser)]
@@ -26,6 +30,9 @@ enum Command {
 
     /// Search file contents for a pattern.
     Grep(grep::GrepCommand),
+
+    /// Run indexing using the application configuration.
+    Index,
 }
 
 /// Runs the parsed CLI command.
@@ -36,5 +43,14 @@ pub async fn run() -> Result<()> {
     match cli.command {
         Command::Extract(command) => command.run().await,
         Command::Grep(command) => command.run().await,
+        Command::Index => {
+            let config: Arc<AppConfig> = Arc::new(crate::config::load()?);
+            indexing::run(&config.index);
+            eprintln!(
+                "Indexing not implemented yet ({} configured spaces).",
+                config.index.spaces.len()
+            );
+            Ok(())
+        }
     }
 }

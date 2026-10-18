@@ -9,6 +9,7 @@
 //! ```
 
 mod cli;
+mod config;
 mod tracing;
 
 pub(crate) use akuna_core::PACKAGE_NAME as APP_NAME;

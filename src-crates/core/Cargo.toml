@@ -21,6 +21,7 @@ full = [
   "detection",
   "embedding",
   "extraction",
+  "indexing",
   "ocr",
   "reranking",
   "search"
@@ -30,6 +31,7 @@ full = [
 detection = ["ml", "dep:safetensors"]
 embedding = ["ml", "dep:tokenizers"]
 extraction = ["detection", "dep:tokio", "dep:pdf_oxide", "dep:office_oxide", "dep:rbook", "dep:quick-xml"]
+indexing = []
 ml = ["dep:burn", "dep:burn-dispatch", "dep:burn-flex", "dep:burn-store", "dep:hf-hub", "dep:wgpu", "dep:pollster"]
 ocr = ["ml", "dep:image", "dep:safetensors", "dep:tokio", "dep:heif-oxide"]
 reranking = ["ml", "dep:tokenizers"]
@@ -44,6 +46,8 @@ anyhow = { workspace = true }
 thiserror = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+serde-saphyr = { workspace = true }
+schemars = { workspace = true }
 blake3 = "1.8.5"
 utoipa = { workspace = true }
 

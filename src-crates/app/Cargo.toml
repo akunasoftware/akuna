@@ -17,6 +17,7 @@ workspace = true
 anyhow.workspace = true
 serde = { workspace = true }
 serde_json = { workspace = true }
+dirs = { workspace = true }
 tokio = { workspace = true }
 
 # workspace packages
@@ -26,3 +27,7 @@ akuna-core = { workspace = true, features = ["full"] }
 clap = { version = "4.6.1", features = ["derive"] }
 tracing.workspace = true
 tracing-subscriber = { workspace = true }
+serde-saphyr.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
