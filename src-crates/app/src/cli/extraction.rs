@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::Args;
 
 use crate::print_json;
@@ -37,7 +37,10 @@ impl ExtractCommand {
                 ..Default::default()
             },
         )
-        .await?;
+        .await
+        .with_context(|| {
+            format!("failed to extract {}", self.file.display())
+        })?;
 
         if self.text && !self.metadata && !self.parts {
             let text = extraction.text.ok_or_else(|| {
