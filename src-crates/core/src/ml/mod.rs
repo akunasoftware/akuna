@@ -17,8 +17,30 @@ use hf_hub::api::tokio::ApiBuilder;
 #[cfg(feature = "ocr")]
 use hf_hub::{Repo, RepoType};
 
+#[cfg(feature = "indexing")]
+tokio::task_local! {
+    pub(crate) static CACHE_ONLY: ();
+}
+
+#[cfg(feature = "indexing")]
+fn cached_asset(
+    repo: &Repo,
+    cache_dir: Option<&Path>,
+    file: &str,
+) -> Result<PathBuf> {
+    let cache = cache_dir
+        .map(|p| hf_hub::Cache::new(p.to_owned()))
+        .unwrap_or_default();
+    cache.repo(repo.clone()).get(file)
+        .with_context(|| format!("model asset {file} is unavailable offline, prepare the model cache before searching or hosting"))
+}
+
 /// Shared ML backend selection.
 pub(crate) mod backend;
+
+/// Model-aware document token windows.
+#[cfg(any(feature = "embedding", feature = "reranking"))]
+pub(crate) mod chunking;
 
 /// Shared neural network layers.
 #[cfg(feature = "ocr")]
@@ -71,6 +93,15 @@ pub(crate) async fn fetch_hf_weight(
     cache_dir: Option<&Path>,
     context: &str,
 ) -> Result<PathBuf> {
+    let source = Repo::with_revision(
+        weight.repo_id.to_string(),
+        RepoType::Model,
+        weight.revision.to_string(),
+    );
+    #[cfg(feature = "indexing")]
+    if CACHE_ONLY.try_with(|_| ()).is_ok() {
+        return cached_asset(&source, cache_dir, weight.filename);
+    }
     let mut builder = ApiBuilder::new().with_progress(true);
     if let Some(cache_dir) = cache_dir {
         builder = builder.with_cache_dir(cache_dir.to_path_buf());
@@ -79,11 +110,7 @@ pub(crate) async fn fetch_hf_weight(
     let api = builder.build().with_context(|| {
         format!("failed to initialize Hugging Face API for {context}")
     })?;
-    let repo = api.repo(Repo::with_revision(
-        weight.repo_id.to_string(),
-        RepoType::Model,
-        weight.revision.to_string(),
-    ));
+    let repo = api.repo(source);
 
     repo.get(weight.filename).await.with_context(|| {
         format!(

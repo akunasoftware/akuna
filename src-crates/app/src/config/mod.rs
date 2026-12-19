@@ -5,6 +5,7 @@ use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
 use akuna_core::config::AppConfig;
+use akuna_core::indexing::Space;
 use anyhow::{Context, Result, bail};
 
 use crate::APP_NAME;
@@ -15,10 +16,10 @@ pub(crate) fn load() -> Result<AppConfig> {
         .context("Could not determine the working directory")?;
     let directory_name = format!(".{APP_NAME}");
     let user =
-        dirs::config_dir().map(|directory| directory.join(&directory_name));
+        dirs::home_dir().map(|directory| directory.join(&directory_name));
     if let Some((config, directory)) = find(&start, user.as_deref())? {
         tracing::debug!(path = %directory.display(), "Loaded configuration");
-        return Ok(config);
+        return resolve(config, &directory, user.as_deref());
     }
 
     let local = start.join(directory_name);
@@ -35,9 +36,44 @@ pub(crate) fn load() -> Result<AppConfig> {
         &mut io::stdin().lock(),
         &mut io::stderr().lock(),
     )?;
-    create(&directory)?;
-    AppConfig::load_dir(&directory)?
-        .context("Created configuration could not be loaded")
+    let source = if directory == local {
+        Path::new(".")
+    } else {
+        &start
+    };
+    create(&directory, source)?;
+    let config = AppConfig::load_dir(&directory)?
+        .context("Created configuration could not be loaded")?;
+    resolve(config, &directory, user.as_deref())
+}
+
+fn resolve(
+    mut config: AppConfig,
+    directory: &Path,
+    user: Option<&Path>,
+) -> Result<AppConfig> {
+    let is_user = user.is_some_and(|user| directory == user);
+    let base = if is_user {
+        dirs::home_dir().context("User home directory is unavailable")?
+    } else {
+        directory
+            .parent()
+            .context("Project configuration has no parent directory")?
+            .to_path_buf()
+    };
+    let data = if is_user {
+        dirs::data_local_dir()
+            .context("User application data directory is unavailable")?
+            .join(APP_NAME)
+            .join("index")
+    } else {
+        directory.join("data")
+    };
+    config
+        .index
+        .resolve_paths(&base, &data)
+        .context("Could not resolve index paths")?;
+    Ok(config)
 }
 
 fn find(
@@ -64,7 +100,14 @@ fn choose(
     input: &mut impl BufRead,
     output: &mut impl Write,
 ) -> Result<PathBuf> {
-    writeln!(output, "No configuration found. Create it?")?;
+    let source = local
+        .parent()
+        .context("Local configuration has no parent")?;
+    writeln!(
+        output,
+        "No configuration found. Create a project Space for {}?",
+        source.display()
+    )?;
     writeln!(output, "  1) Local: {}", local.display())?;
     if let Some(user) = user {
         writeln!(output, "  2) User:  {}", user.display())?;
@@ -83,8 +126,13 @@ fn choose(
     }
 }
 
-fn create(directory: &Path) -> Result<()> {
-    let config = AppConfig::default();
+fn create(directory: &Path, source: &Path) -> Result<()> {
+    let mut config = AppConfig::default();
+    config.index.spaces.push(Space {
+        name: "project".into(),
+        path: source.to_owned(),
+        ..Space::default()
+    });
     let schema = AppConfig::schema_json()?;
     let yaml = serde_saphyr::to_string(&config)
         .context("Could not serialize default configuration")?;

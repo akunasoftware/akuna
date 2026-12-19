@@ -23,8 +23,17 @@ mod types;
 mod tests;
 
 pub use crate::detection::DetectionOrigin;
+#[cfg(feature = "indexing")]
+pub(crate) use document::ExtractionCache;
+#[cfg(any(
+    feature = "indexing",
+    all(feature = "search", feature = "keyword")
+))]
+pub(crate) use document::from_bytes_with_source_path;
 pub use document::{extract_bytes, extract_file};
 pub use errors::FileExtractionError;
+#[cfg(feature = "keyword")]
+pub(crate) use extractors::office::validate_package;
 pub(in crate::extraction) use types::DocumentContent;
 pub use types::{
     ExtractionBbox, ExtractionConfig, ExtractionMetadata, ExtractionPart,

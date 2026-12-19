@@ -1,0 +1,15 @@
+{
+  "name": "akuna-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "acorn": "8.19.2",
+    "svelte": "5.61.1",
+    "vite": "8.4.4"
+  }
+}

@@ -6,3 +6,6 @@ set -euo pipefail
 
 # Run all Rust tests and doctests with the complete capability set.
 cargo test --workspace --all-features
+
+# The full build excludes the lightweight reader and vector-store safeguards.
+cargo test --package akuna-core --no-default-features --features keyword --lib indexing::tests

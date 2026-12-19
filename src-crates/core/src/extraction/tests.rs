@@ -504,6 +504,40 @@ fn extracts_images_with_ocr() {
                     .await
                     .expect("OCR extraction should succeed");
 
+                #[cfg(feature = "indexing")]
+                if name == "text-hidpi.png" {
+                    use crate::extraction::{
+                        ExtractionCache, from_bytes_with_source_path,
+                    };
+                    let bytes =
+                        std::fs::read(&file_path).expect("read OCR fixture");
+                    let hash = blake3::hash(&bytes).to_hex().to_string();
+                    let cache = ExtractionCache::default();
+                    for (path, reused) in [
+                        (&file_path, None),
+                        (&file_path.with_file_name("copy.png"), Some(&1)),
+                    ] {
+                        let indexed = from_bytes_with_source_path(
+                            &bytes,
+                            Some(path),
+                            &config,
+                            Some((&hash, &cache)),
+                        )
+                        .await
+                        .expect("indexed OCR");
+                        assert_eq!(indexed.text, extraction.text);
+                        assert_eq!(
+                            serde_json::to_value(indexed.parts)
+                                .expect("indexed parts with provenance"),
+                            serde_json::to_value(&extraction.parts)
+                                .expect("original parts with provenance")
+                        );
+                        assert_eq!(
+                            indexed.pipeline[1].outputs.get("reused"),
+                            reused
+                        );
+                    }
+                }
                 let text = extraction.text.expect("OCR should return text");
                 assert!(text.contains("On Looking Inward"), "{name}");
                 let parts = extraction.parts.expect("OCR should return parts");
@@ -600,4 +634,117 @@ fn extracts_webp_with_ocr() {
         Ok(())
     })
     .expect("OCR test thread should finish");
+}
+
+#[tokio::test]
+async fn visible_spreadsheet_cells() -> anyhow::Result<()> {
+    use std::io::{Cursor, Write};
+    use zip::{ZipWriter, write::SimpleFileOptions};
+
+    fn workbook(sheet: &str, chart: &str) -> anyhow::Result<Vec<u8>> {
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, source) in [
+            (
+                "[Content_Types].xml",
+                r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+                <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+                <Override PartName="/xl/worksheets/data.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+                <Override PartName="/xl/worksheets/private.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+                <Override PartName="/xl/chartsheets/plot.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.chartsheet+xml"/>
+                </Types>"#,
+            ),
+            (
+                "_rels/.rels",
+                r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#,
+            ),
+            (
+                "xl/workbook.xml",
+                r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+                <sheets><sheet name="Budget" sheetId="1" r:id="rId1"/><sheet name="Confidential" state="veryHidden" sheetId="2" r:id="rId2"/><sheet name="Plot" sheetId="3" r:id="rId4"/></sheets></workbook>"#,
+            ),
+            (
+                "xl/_rels/workbook.xml.rels",
+                r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+                <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/data.xml"/>
+                <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/private.xml"/>
+                <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartsheet" Target="chartsheets/plot.xml"/>
+                <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>"#,
+            ),
+            (
+                "xl/sharedStrings.xml",
+                r#"<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Coastal</t></si></sst>"#,
+            ),
+            (
+                "xl/worksheets/private.xml",
+                r#"<worksheet><sheetData><row><c t="str"><v>hidden</v></c></row></sheetData></worksheet>"#,
+            ),
+            ("xl/chartsheets/plot.xml", chart),
+            ("xl/worksheets/data.xml", sheet),
+        ] {
+            zip.start_file(name, SimpleFileOptions::default())?;
+            zip.write_all(source.as_bytes())?;
+        }
+        Ok(zip.finish()?.into_inner())
+    }
+
+    let sheet = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+        <cols><col min="2" max="2" hidden="1"/></cols>
+        <sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1"><v>999</v></c><c r="C1"><v>42</v></c></row>
+        <row r="2" hidden="true"><c r="A2"><v>123</v></c></row>
+        <row r="3"><c r="A3" t="inlineStr"><is><t>North &amp; South</t></is></c>
+        <c r="C3"><f>WEBSERVICE("https://invalid.example")</f><v>666</v></c></row></sheetData></worksheet>"#;
+    let chart = r#"<chartsheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"/></sheetViews></chartsheet>"#;
+    let bytes = workbook(sheet, chart)?;
+    let tmp = tempfile::tempdir()?;
+    let file = tmp.path().join("sample.XLSX");
+    std::fs::write(&file, &bytes)?;
+    let options = ExtractionConfig {
+        return_content: true,
+        return_parts: true,
+        ..Default::default()
+    };
+    for output in [
+        extract_bytes(&bytes, &options).await?,
+        extract_file(&file, &options).await?,
+    ] {
+        assert_eq!(
+            output.text.as_deref(),
+            Some("Budget\nCoastal\t42\nNorth & South")
+        );
+        let parts = output.parts.expect("visible sheet");
+        assert_eq!(parts.len(), 1);
+        assert!(matches!(parts[0].kind, PartKind::Table));
+        assert_eq!(
+            output.pipeline.last().expect("parse step").engine,
+            "office_oxide"
+        );
+    }
+    let spaced = workbook(
+        r#"<worksheet><sheetData><row>
+        <c t="s"><v> 0 </v></c><c><v> 42 </v></c><c t="b"><v> 1 </v></c>
+        <c t="inlineStr"><is><t xml:space="preserve"> end </t></is></c>
+        </row></sheetData></worksheet>"#,
+        chart,
+    )?;
+    assert_eq!(
+        extract_bytes(&spaced, &options).await?.text.as_deref(),
+        Some("Budget\nCoastal\t42\tTRUE\t end ")
+    );
+    for invalid in [
+        &bytes[..bytes.len() - 8],
+        &workbook(
+            r#"<worksheet><sheetData><row><c t="b"><v> 2 </v></c></row></sheetData></worksheet>"#,
+            chart,
+        )?,
+        &workbook("<worksheet><sheetData>", chart)?,
+        &workbook(sheet, "<chartsheet><sheetViews>")?,
+        b"\xd0\xcf\x11\xe0encrypted",
+    ] {
+        std::fs::write(&file, invalid)?;
+        assert!(matches!(
+            extract_file(&file, &options).await,
+            Err(FileExtractionError::ExtractionEngine { .. })
+        ));
+    }
+    Ok(())
 }

@@ -62,6 +62,8 @@ pub(crate) struct XlmRobertaModel<B: Backend> {
 pub(crate) struct XlmRobertaEmbeddingModel<B: Backend> {
     pub(crate) model: XlmRobertaModel<B>,
     tokenizer: Tokenizer,
+    #[cfg(feature = "indexing")]
+    pub(in crate::embedding) artifact_identity: String,
     max_length: usize,
     pad_token_id: i32,
 }
@@ -161,6 +163,11 @@ impl<B> XlmRobertaEmbeddingModel<B>
 where
     B: Backend,
 {
+    /// Tokenizer configured with this model's effective input limit.
+    pub(in crate::embedding) fn tokenizer(&self) -> &Tokenizer {
+        &self.tokenizer
+    }
+
     /// Runs the model over a batch and returns L2-normalized embeddings.
     pub(crate) fn encode(
         &self,
@@ -230,6 +237,8 @@ where
     Ok(XlmRobertaEmbeddingModel {
         model,
         tokenizer,
+        #[cfg(feature = "indexing")]
+        artifact_identity: files.artifact_identity()?,
         max_length,
         pad_token_id: config.pad_token_id,
     })

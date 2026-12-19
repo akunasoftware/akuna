@@ -9,6 +9,7 @@ use crate::extraction::{ExtractionMetadata, FileExtractionError};
 pub(in crate::extraction) fn from_bytes(
     bytes: &[u8],
     source_path: Option<&Path>,
+    hash: Option<&str>,
 ) -> Result<ExtractionMetadata, FileExtractionError> {
     let extension = source_path.and_then(|path| {
         path.extension()
@@ -37,6 +38,8 @@ pub(in crate::extraction) fn from_bytes(
         is_text: info.is_text,
         confidence: detected.confidence(),
         origin: detected.origin(),
-        hash: blake3::hash(bytes).to_hex().to_string(),
+        hash: hash
+            .map(str::to_owned)
+            .unwrap_or_else(|| blake3::hash(bytes).to_hex().to_string()),
     })
 }

@@ -165,3 +165,21 @@ async fn colors_matches_when_enabled() {
         "output: {output:?}"
     );
 }
+
+#[tokio::test]
+async fn keeps_matches_on_partial_walk() -> anyhow::Result<()> {
+    let dir = TempDir::new()?;
+    let file = dir.path().join("present.txt");
+    std::fs::write(&file, "needle\n")?;
+    let missing = dir.path().join("missing");
+    let searcher = GrepSearcher::new(&options("needle"))?;
+    for roots in [[file.clone(), missing.clone()], [missing, file]] {
+        let mut output = Vec::new();
+        let result = searcher
+            .search(&WalkOptions::default(), &roots, &mut output)
+            .await;
+        assert!(matches!(result, Err(crate::search::SearchError::Walk(_))));
+        assert!(String::from_utf8(output)?.contains("present.txt:1:needle"));
+    }
+    Ok(())
+}

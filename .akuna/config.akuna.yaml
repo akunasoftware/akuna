@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=./config.schema.json
+
+# Local development example for the currently implemented configuration schema.
+# Under the agreed project-root convention, "." denotes this repository.
+index:
+  spaces:
+    - name: project
+      type: local
+      source_access: read_write
+      path: ../test-corpus
+      globs: ["!*.lock"]
+    
+    - name: notes
+      type: local
+      source_access: read_write
+      path: ~/Documents/Notes
+      globs: ["!*.lock"]

@@ -1,7 +1,9 @@
 //! Akuna core knowledge tooling library.
 //!
-//! Feature-gated capabilities for file-type detection, embeddings, extraction,
-//! OCR, and reranking.
+//! Enable `extraction` for structured files, `search` for live grep, and
+//! `keyword` for persistent plain-text search without models, or `indexing`
+//! for document extraction and model-aware indexing. Use `full` for all capabilities.
+//! No features are enabled by default. Run async workflows on Tokio.
 //!
 //! # Example
 //!
@@ -9,7 +11,11 @@
 //! # #[cfg(feature = "extraction")]
 //! # async fn example() -> Result<(), Box<dyn std::error::Error>> {
 //! use akuna_core::extraction::{extract_file, ExtractionConfig};
-//! let result = extract_file("path/to/file.pdf".as_ref(), &ExtractionConfig::default()).await?;
+//! let options = ExtractionConfig { return_content: true, ..Default::default() };
+//! let result = extract_file("path/to/file.pdf".as_ref(), &options).await?;
+//! if let Some(text) = result.text {
+//!     println!("{text}");
+//! }
 //! # Ok(())
 //! # }
 //! ```
@@ -19,6 +25,9 @@ pub const PACKAGE_NAME: &str = "akuna";
 
 /// Shared application configuration.
 pub mod config;
+
+/// Embedding checkpoint selection independent of inference features.
+pub mod embedding_model;
 
 /// Index configuration and feature-gated indexing APIs.
 pub mod indexing;
@@ -51,12 +60,23 @@ pub mod reranking;
 pub mod ocr;
 
 /// Shared ML model helpers.
-#[cfg(feature = "ml")]
+#[cfg(any(
+    feature = "detection",
+    feature = "embedding",
+    feature = "ocr",
+    feature = "reranking"
+))]
 mod ml;
 
 /// File extraction APIs.
 #[cfg(feature = "extraction")]
 pub mod extraction;
+
+#[cfg(any(feature = "keyword", feature = "search"))]
+mod traversal;
+
+#[cfg(any(feature = "keyword", feature = "extraction"))]
+mod package;
 
 /// File-content search APIs.
 #[cfg(feature = "search")]

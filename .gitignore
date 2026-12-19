@@ -2,6 +2,7 @@
 *.env*
 .direnv
 .devshell-bin
+.akuna/data/
 *.log
 **.old*
 target/

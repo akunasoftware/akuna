@@ -26,13 +26,18 @@ mod tests;
 
 use std::path::PathBuf;
 
-use ignore::{WalkBuilder, overrides::OverrideBuilder};
+use ignore::Walk;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::traversal::walk_builder;
 
 pub use error::SearchError;
 pub use grep::{GrepOptions, GrepSearcher};
 
 /// Traversal rules for filesystem search.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
 pub struct WalkOptions {
     /// Glob filters; any positive glob whitelists, `!` prefix excludes.
     pub globs: Vec<String>,
@@ -44,43 +49,37 @@ pub struct WalkOptions {
     pub follow: bool,
 }
 
-/// Walks search roots, yielding regular file paths that pass the rules.
-pub fn walk<'a>(
-    options: &'a WalkOptions,
-    roots: &'a [PathBuf],
-) -> impl Iterator<Item = PathBuf> + 'a {
-    roots.iter().flat_map(|root| walk_root(options, root))
+/// Walks regular files under each root. Invalid globs fail before traversal.
+/// Each entry reports its own traversal error or a matching path.
+pub fn walk(
+    options: &WalkOptions,
+    roots: &[PathBuf],
+) -> Result<
+    impl Iterator<Item = Result<PathBuf, SearchError>> + use<>,
+    SearchError,
+> {
+    let mut walks = Vec::new();
+    for root in roots {
+        let mut builder =
+            walk_builder(root, &options.globs, options.no_ignore)?;
+        builder.hidden(!options.hidden).follow_links(options.follow);
+        walks.push(builder.build());
+    }
+    Ok(walks.into_iter().flat_map(files))
 }
 
-// Walks one root, skipping unreadable entries.
-fn walk_root<'a>(
-    options: &'a WalkOptions,
-    root: &'a PathBuf,
-) -> impl Iterator<Item = PathBuf> + 'a {
-    let mut builder = WalkBuilder::new(root);
-    builder.hidden(!options.hidden).follow_links(options.follow);
-    if options.no_ignore {
-        builder
-            .git_ignore(false)
-            .git_global(false)
-            .git_exclude(false)
-            .ignore(false)
-            .parents(false);
-    }
-    if !options.globs.is_empty() {
-        let mut overrides = OverrideBuilder::new(root);
-        for glob in &options.globs {
-            let _ = overrides.add(glob);
+fn files(walk: Walk) -> impl Iterator<Item = Result<PathBuf, SearchError>> {
+    walk.filter_map(|entry| {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => return Some(Err(error.into())),
+        };
+        if let Some(error) = entry.error() {
+            return Some(Err(error.clone().into()));
         }
-        if let Ok(overrides) = overrides.build() {
-            builder.overrides(overrides);
-        }
-    }
-    builder.build().filter_map(|entry| match entry {
-        Ok(entry) => entry
+        entry
             .file_type()
             .is_some_and(|kind| kind.is_file())
-            .then(|| entry.into_path()),
-        Err(_) => None,
+            .then(|| Ok(entry.into_path()))
     })
 }

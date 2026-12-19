@@ -23,7 +23,7 @@ pub async fn extract_file(
     validate_path(file_path)?;
     let bytes = tokio::fs::read(file_path).await?;
 
-    from_bytes_with_source_path(&bytes, Some(file_path), config).await
+    from_bytes_with_source_path(&bytes, Some(file_path), config, None).await
 }
 
 /// Extract content and metadata from encoded document bytes.
@@ -31,14 +31,22 @@ pub async fn extract_bytes(
     bytes: &[u8],
     config: &ExtractionConfig,
 ) -> Result<ExtractionResult, FileExtractionError> {
-    from_bytes_with_source_path(bytes, None, config).await
+    from_bytes_with_source_path(bytes, None, config, None).await
+}
+
+// Owned by one Space scan with fixed OCR settings. Never shared between callers.
+#[derive(Default)]
+pub(crate) struct ExtractionCache {
+    #[cfg(feature = "ocr")]
+    pages: extractors::ocr::Pages,
 }
 
 // Shared extraction path for both owned bytes and files.
-async fn from_bytes_with_source_path(
+pub(crate) async fn from_bytes_with_source_path(
     bytes: &[u8],
     source_path: Option<&Path>,
     config: &ExtractionConfig,
+    indexed: Option<(&str, &ExtractionCache)>,
 ) -> Result<ExtractionResult, FileExtractionError> {
     if bytes.is_empty() {
         return Err(FileExtractionError::NoContents);
@@ -50,7 +58,11 @@ async fn from_bytes_with_source_path(
 
     let (metadata, mut pipeline) = if need_metadata {
         let started = Instant::now();
-        let metadata = metadata::from_bytes(bytes, source_path)?;
+        let metadata = metadata::from_bytes(
+            bytes,
+            source_path,
+            indexed.map(|(hash, _)| hash),
+        )?;
         let duration_ms = started.elapsed().as_millis() as u64;
         let step = pipeline::step(
             ExtractionPipelineStepKind::Detection,
@@ -68,7 +80,16 @@ async fn from_bytes_with_source_path(
 
     let content =
         if let (Some(metadata), true) = (metadata.as_ref(), need_content) {
-            Some(extract_content(bytes, source_path, metadata, config).await?)
+            Some(
+                extract_content(
+                    bytes,
+                    source_path,
+                    metadata,
+                    config,
+                    indexed.map(|(_, cache)| cache),
+                )
+                .await?,
+            )
         } else {
             None
         };
@@ -108,8 +129,20 @@ async fn extract_content(
     source_path: Option<&Path>,
     metadata: &ExtractionMetadata,
     _config: &ExtractionConfig,
+    _cache: Option<&ExtractionCache>,
 ) -> Result<DocumentContent, FileExtractionError> {
     let started = Instant::now();
+    // Encrypted or damaged workbooks may detect as another container.
+    if metadata
+        .extension
+        .as_deref()
+        .is_some_and(|e| e.eq_ignore_ascii_case("xlsx"))
+        || metadata.mime_type
+            == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        || extractors::xlsx::is_workbook(bytes)
+    {
+        return extractors::xlsx::extract(bytes);
+    }
     let (mut content, engine) = match metadata.mime_type.as_str() {
         // PDF documents use structural page extraction.
         "application/pdf" => {
@@ -167,7 +200,14 @@ async fn extract_content(
         "image/heic" | "image/heif" | "image/jpeg" | "image/png"
         | "image/webp" => {
             return match &_config.ocr {
-                Some(ocr) => extractors::ocr::extract_bytes(bytes, ocr).await,
+                Some(ocr) => {
+                    extractors::ocr::extract_bytes(
+                        bytes,
+                        ocr,
+                        _cache.map(|c| (&c.pages, metadata.hash.as_str())),
+                    )
+                    .await
+                }
                 None => Err(unsupported_file_type(metadata)),
             };
         }

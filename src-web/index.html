@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reader development</title>
+  <link rel="icon" href="/web/app.svg">
+  <script type="application/json" id="settings"></script>
+  <script type="module">
+    try {
+      const response = await fetch('/web/settings.json', { cache: 'no-store' })
+      if (!response.ok) throw Error('Reader settings unavailable (' + response.status + ')')
+      document.getElementById('settings').textContent = JSON.stringify(await response.json())
+      await import('./main.js')
+    } catch (error) {
+      document.body.textContent = error.message + '. Check the local serve process and development port.'
+    }
+  </script>
+</head>
+<body></body>
+</html>

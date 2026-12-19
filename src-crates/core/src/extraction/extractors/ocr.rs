@@ -1,5 +1,8 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::Instant;
+
+use tokio::sync::{Mutex, OnceCell};
 
 use crate::extraction::{
     DocumentContent, ExtractionBbox, ExtractionPart, ExtractionPipelineStep,
@@ -8,10 +11,14 @@ use crate::extraction::{
 };
 use crate::ocr::{OcrEngine, OcrEngineOptions, OcrError, OcrPage};
 
+pub(in crate::extraction) type Pages =
+    Mutex<BTreeMap<String, Arc<OnceCell<OcrPage>>>>;
+
 /// Extract OCR parts from encoded image bytes.
 pub(in crate::extraction) async fn extract_bytes(
     bytes: &[u8],
     ocr_options: &OcrEngineOptions,
+    cached: Option<(&Pages, &str)>,
 ) -> Result<DocumentContent, FileExtractionError> {
     let ocr = OcrEngine::new(ocr_options.clone())
         .await
@@ -19,18 +26,38 @@ pub(in crate::extraction) async fn extract_bytes(
     let pipeline_config = ocr.pipeline();
 
     let started = Instant::now();
-    let page = ocr.extract_bytes(bytes).map_err(ocr_extraction_error)?;
+    let slot = if let Some((pages, hash)) = cached {
+        let mut pages = pages.lock().await;
+        // Bound retained pages even for large imports of unique images.
+        if pages.len() >= 256 && !pages.contains_key(hash) {
+            pages.clear();
+        }
+        pages.entry(hash.to_owned()).or_default().clone()
+    } else {
+        Arc::default()
+    };
+    let mut reused = true;
+    let page = slot
+        .get_or_try_init(|| async {
+            reused = false;
+            ocr.extract_bytes(bytes).map_err(ocr_extraction_error)
+        })
+        .await?;
     let duration_ms = started.elapsed().as_millis() as u64;
 
-    let block_count = page.blocks.len();
+    let mut counts =
+        BTreeMap::from([("texts".to_owned(), page.blocks.len() as u64)]);
+    if reused {
+        counts.insert("reused".to_owned(), 1);
+    }
     let pipeline = vec![pipeline::step(
         ExtractionPipelineStepKind::Recognition,
         pipeline_config.recognition_model.to_string(),
         duration_ms,
-        BTreeMap::from([("texts".to_owned(), block_count as u64)]),
+        counts,
     )];
 
-    Ok(from_ocr_page(&page, pipeline))
+    Ok(from_ocr_page(page, pipeline))
 }
 
 /// Build extraction parts from OCR page output.

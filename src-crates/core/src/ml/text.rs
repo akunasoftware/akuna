@@ -4,12 +4,63 @@ use anyhow::{Context, Result, bail};
 use burn::tensor::{Tensor, backend::Backend};
 use hf_hub::{Repo, RepoType, api::tokio::ApiBuilder};
 
+#[cfg(feature = "indexing")]
+fn cached_files(
+    source: &Repo,
+    cache: Option<&Path>,
+    weights: &str,
+) -> Result<HfModelFiles> {
+    let asset = |file| crate::ml::cached_asset(source, cache, file);
+    Ok(HfModelFiles {
+        config_path: asset("config.json")?,
+        weights_path: asset(weights)?,
+        tokenizer_path: asset("tokenizer.json")?,
+    })
+}
+
+#[cfg(feature = "indexing")]
+pub(crate) fn model_cached(repo: &str) -> bool {
+    cached_files(&Repo::model(repo.to_owned()), None, "model.safetensors")
+        .is_ok()
+}
+
 /// Resolved model asset paths.
 #[derive(Debug, Clone)]
 pub(crate) struct HfModelFiles {
     pub(crate) config_path: PathBuf,
     pub(crate) weights_path: PathBuf,
     pub(crate) tokenizer_path: PathBuf,
+}
+
+impl HfModelFiles {
+    /// Identifies the resolved content-addressed Hugging Face cache assets.
+    #[cfg(feature = "indexing")]
+    pub(crate) fn artifact_identity(&self) -> Result<String> {
+        let mut fingerprint = blake3::Hasher::new();
+        for path in
+            [&self.config_path, &self.weights_path, &self.tokenizer_path]
+        {
+            // Snapshot revisions also identify copied cache assets on systems
+            // where the cache does not use links to content-addressed blobs.
+            let revision = path
+                .parent()
+                .and_then(Path::file_name)
+                .and_then(|name| name.to_str())
+                .context("model cache asset has no UTF-8 snapshot revision")?;
+            fingerprint.update(revision.as_bytes());
+            fingerprint.update(&[0]);
+            let resolved = std::fs::canonicalize(path).with_context(|| {
+                format!("failed to resolve model asset {}", path.display())
+            })?;
+            let identity = resolved
+                .file_name()
+                .and_then(|name| name.to_str())
+                .context("model cache asset has no UTF-8 blob identity")?;
+            fingerprint.update(identity.as_bytes());
+            fingerprint.update(&[0]);
+        }
+        Ok(fingerprint.finalize().to_hex().to_string())
+    }
 }
 
 /// Resolves required model assets.
@@ -20,6 +71,18 @@ pub(crate) async fn download_hf_model_files(
     cache_dir: Option<PathBuf>,
     context: &str,
 ) -> Result<HfModelFiles> {
+    let source = match revision {
+        Some(revision) => Repo::with_revision(
+            repo_id.to_string(),
+            RepoType::Model,
+            revision.to_string(),
+        ),
+        None => Repo::model(repo_id.to_string()),
+    };
+    #[cfg(feature = "indexing")]
+    if crate::ml::CACHE_ONLY.try_with(|_| ()).is_ok() {
+        return cached_files(&source, cache_dir.as_deref(), weights_file);
+    }
     let mut builder = ApiBuilder::new().with_progress(true);
     if let Some(cache_dir) = cache_dir {
         builder = builder.with_cache_dir(cache_dir);
@@ -28,14 +91,7 @@ pub(crate) async fn download_hf_model_files(
     let api = builder.build().with_context(|| {
         format!("failed to initialize Hugging Face API for {context}")
     })?;
-    let repo = api.repo(match revision {
-        Some(revision) => Repo::with_revision(
-            repo_id.to_string(),
-            RepoType::Model,
-            revision.to_string(),
-        ),
-        None => Repo::model(repo_id.to_string()),
-    });
+    let repo = api.repo(source);
 
     let config_path = repo.get("config.json").await.with_context(|| {
         format!("failed to fetch {context} config for {repo_id}")

@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AppConfig",
+  "description": "Configuration shared for the lifetime of an application.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "Optional JSON Schema reference for config-aware editors.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "index": {
+      "description": "Index configuration.",
+      "$ref": "#/$defs/Index",
+      "default": {
+        "analysis": "unicode",
+        "spaces": []
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "EmbeddingModel": {
+      "description": "Supported embedding model checkpoints.",
+      "oneOf": [
+        {
+          "description": "`sentence-transformers/all-MiniLM-L6-v2`.",
+          "type": "string",
+          "const": "mini_lm_l6"
+        },
+        {
+          "description": "`sentence-transformers/all-MiniLM-L12-v2`.",
+          "type": "string",
+          "const": "mini_lm_l12"
+        },
+        {
+          "description": "`BAAI/bge-small-en-v1.5`.",
+          "type": "string",
+          "const": "bge_small_en_v15"
+        },
+        {
+          "description": "`BAAI/bge-base-en-v1.5`.",
+          "type": "string",
+          "const": "bge_base_en_v15"
+        },
+        {
+          "description": "`BAAI/bge-large-en-v1.5`.",
+          "type": "string",
+          "const": "bge_large_en_v15"
+        },
+        {
+          "description": "`sentence-transformers/all-mpnet-base-v2`.",
+          "type": "string",
+          "const": "all_mpnet_base_v2"
+        },
+        {
+          "description": "`BAAI/bge-m3` dense embeddings.",
+          "type": "string",
+          "const": "bge_m3"
+        }
+      ]
+    },
+    "Index": {
+      "description": "Configuration of one persistent collection and its source Spaces.",
+      "type": "object",
+      "properties": {
+        "analysis": {
+          "description": "Language analysis used for keyword retrieval.",
+          "$ref": "#/$defs/TextAnalysis",
+          "default": "unicode"
+        },
+        "data_dir": {
+          "description": "Storage directory; defaults to the configuration's application data location.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "embedding_model": {
+          "description": "Enables similarity and hybrid search using this checkpoint. Omit for keyword-only indexing.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EmbeddingModel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "spaces": {
+          "description": "Named sources sharing this collection's storage.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Space"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "SourceAccess": {
+      "description": "Access to live originals, independent of retained reads and indexing.",
+      "oneOf": [
+        {
+          "description": "Only existing indexing and search workflows are enabled.",
+          "type": "string",
+          "const": "disabled"
+        },
+        {
+          "description": "Allow directory listing and original downloads.",
+          "type": "string",
+          "const": "read_only"
+        },
+        {
+          "description": "Also allow file creation, replacement and deletion.",
+          "type": "string",
+          "const": "read_write"
+        }
+      ]
+    },
+    "Space": {
+      "description": "Configuration of a named filesystem-backed source.",
+      "type": "object",
+      "properties": {
+        "follow": {
+          "description": "Follow symbolic links during traversal.",
+          "type": "boolean",
+          "default": false
+        },
+        "globs": {
+          "description": "Traversal overrides; positive globs include and `!` excludes.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "hidden": {
+          "description": "Include hidden files and directories.",
+          "type": "boolean",
+          "default": false
+        },
+        "name": {
+          "description": "Unique identity within the Index, independent of the source root.",
+          "type": "string"
+        },
+        "no_ignore": {
+          "description": "Ignore ignore-file rules when traversing this Space.",
+          "type": "boolean",
+          "default": false
+        },
+        "ocr": {
+          "description": "Recognize text in supported images.",
+          "type": "boolean",
+          "default": true
+        },
+        "path": {
+          "description": "Directory linked to this Space.",
+          "type": "string"
+        },
+        "source_access": {
+          "description": "Explicit permission for direct access to live source files.",
+          "$ref": "#/$defs/SourceAccess",
+          "default": "disabled"
+        },
+        "type": {
+          "description": "Source kind; currently only local directories are supported.",
+          "$ref": "#/$defs/SpaceKind",
+          "default": "local"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "path"
+      ]
+    },
+    "SpaceKind": {
+      "description": "Supported source kinds.",
+      "oneOf": [
+        {
+          "description": "A local filesystem directory.\nRemote S3 and Git sources are deliberately not implemented.",
+          "type": "string",
+          "const": "local"
+        }
+      ]
+    },
+    "TextAnalysis": {
+      "description": "Language analysis used consistently for indexed text and query terms.",
+      "oneOf": [
+        {
+          "description": "Unicode tokenization and lowercasing without language-specific stemming.",
+          "type": "string",
+          "const": "unicode"
+        },
+        {
+          "description": "Unicode tokenization, lowercasing and English stemming.",
+          "type": "string",
+          "const": "english"
+        }
+      ]
+    }
+  }
+}

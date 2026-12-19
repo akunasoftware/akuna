@@ -119,6 +119,7 @@ pkgs.mkShell {
 
       # language & framework tools
       rustToolChain
+      nodejs_24 # Rebuild the embedded reader only when changing src-web.
       uv # python project/test runner
       cargo-bloat # rust binary size inspection
       cargo-machete # rust dependency redundancy checker

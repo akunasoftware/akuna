@@ -31,6 +31,32 @@ pub struct AppConfig {
     pub schema: Option<String>,
     /// Index configuration.
     pub index: Index,
+    /// HTTP and MCP listener configuration.
+    pub server: ServerConfig,
+}
+
+/// Network settings for the embedded HTTP and MCP host.
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct ServerConfig {
+    /// Bind IPs or hostnames. Omit to select listeners for the environment.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interfaces: Option<Vec<String>>,
+    /// One TCP port for all listeners. Zero requests an available port.
+    pub port: u16,
+    /// External HTTP or HTTPS origin advertised to clients.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host_address: Option<String>,
+}
+
+impl Default for ServerConfig {
+    fn default() -> Self {
+        Self {
+            interfaces: None,
+            port: 9876,
+            host_address: None,
+        }
+    }
 }
 
 impl AppConfig {

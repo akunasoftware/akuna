@@ -75,6 +75,8 @@ struct MpnetAttention<B: Backend> {
 pub(crate) struct MpnetEmbeddingModel<B: Backend> {
     pub(crate) model: MpnetModel<B>,
     tokenizer: Tokenizer,
+    #[cfg(feature = "indexing")]
+    pub(in crate::embedding) artifact_identity: String,
 }
 
 impl MpnetConfig {
@@ -291,6 +293,11 @@ impl<B> MpnetEmbeddingModel<B>
 where
     B: Backend,
 {
+    /// Tokenizer configured with this model's effective input limit.
+    pub(in crate::embedding) fn tokenizer(&self) -> &Tokenizer {
+        &self.tokenizer
+    }
+
     /// Runs the model over a batch and returns L2-normalized embeddings.
     pub(crate) fn encode(
         &self,
@@ -348,7 +355,12 @@ where
         .map_err(|error| anyhow::anyhow!(error.to_string()))
         .context("failed to configure tokenizer truncation")?;
 
-    Ok(MpnetEmbeddingModel { model, tokenizer })
+    Ok(MpnetEmbeddingModel {
+        model,
+        tokenizer,
+        #[cfg(feature = "indexing")]
+        artifact_identity: files.artifact_identity()?,
+    })
 }
 
 fn load_pretrained_weights<B: Backend>(

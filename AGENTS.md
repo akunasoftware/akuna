@@ -7,6 +7,8 @@
 # Project
 
 - No legacy padding. Break freely.
+- Treat `../akuna-old` as a read-only reference for product intent and workflows.
+  This checkout's docs govern design. No legacy API, runtime or compatibility obligation.
 - Use local .agents directories to keep working memory, but only on heavy work.
 
 # Docs
@@ -22,6 +24,19 @@
 - No watch-mode tools — they hang the CLI.
 - No diagnostic-suppression directives without consent.
 - Never manually download models; use the shared cache and workspace gates.
+- For CLI and service tests, use separate disposable project and HOME
+  directories. Isolate XDG data, config, state and cache for every child.
+  Check resolved storage before writes. Prefer `isolated_project` in
+  `build/scripts/smoke-local.py`. Keep shared model assets read-only.
+
+## Test quality
+
+- Cover realistic workflows across the suite. Share setup and check
+  observable outcomes, including errors, persistence and recovery.
+- Keep focused tests for distinct invariants. Avoid duplicate scenarios,
+  implementation trivia and timing guesses. Preserve useful diagnostics.
+- Never weaken, skip or ignore a test just to pass. Resolve failures or
+  report them. Reuse the designated test steward for independent review.
 
 ## Iteration
 
