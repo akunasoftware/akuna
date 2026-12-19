@@ -14,8 +14,11 @@ fn roundtrips_json_and_yaml() -> Result<()> {
         schema: Some("./config.schema.json".into()),
         index: Index {
             spaces: vec![Space {
+                name: "notes".into(),
                 path: PathBuf::from("notes"),
+                ..Default::default()
             }],
+            ..Default::default()
         },
     };
     let json = serde_json::to_string(&config)?;
@@ -37,13 +40,13 @@ fn merges_files_in_filename_order() -> Result<()> {
         directory
             .path()
             .join(format!("z.{}.yaml", crate::PACKAGE_NAME)),
-        "index:\n  spaces:\n    - path: last\n",
+        "index:\n  spaces:\n    - name: last\n      path: last\n",
     )?;
     fs::write(
         directory
             .path()
             .join(format!("a.{}.json", crate::PACKAGE_NAME)),
-        r#"{"index":{"spaces":[{"path":"first"}]}}"#,
+        r#"{"index":{"spaces":[{"name":"first","path":"first"}]}}"#,
     )?;
     fs::write(directory.path().join("unrelated.yaml"), "invalid: [")?;
     let config = AppConfig::load_dir(directory.path())?
@@ -100,7 +103,7 @@ fn ignores_nulls_inside_mappings() -> Result<()> {
         directory
             .path()
             .join(format!("a.{}.yaml", crate::PACKAGE_NAME)),
-        "index:\n  spaces:\n    - path: notes\n",
+        "index:\n  spaces:\n    - name: notes\n      path: notes\n",
     )?;
     fs::write(
         directory
@@ -163,6 +166,9 @@ fn schema_describes_nested_types() -> Result<()> {
         json!("string")
     );
     assert_eq!(schema["additionalProperties"], json!(false));
-    assert_eq!(schema["$defs"]["Space"]["required"], json!(["path"]));
+    assert_eq!(
+        schema["$defs"]["Space"]["required"],
+        json!(["name", "path"])
+    );
     Ok(())
 }

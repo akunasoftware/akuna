@@ -31,7 +31,7 @@ full = [
 detection = ["ml", "dep:safetensors"]
 embedding = ["ml", "dep:tokenizers"]
 extraction = ["detection", "dep:tokio", "dep:pdf_oxide", "dep:office_oxide", "dep:rbook", "dep:quick-xml"]
-indexing = []
+indexing = ["extraction", "embedding", "reranking", "ocr", "dep:ignore", "dep:rusqlite", "dep:tantivy", "dep:sqlite-vec", "dep:globset", "dep:tracing"]
 ml = ["dep:burn", "dep:burn-dispatch", "dep:burn-flex", "dep:burn-store", "dep:hf-hub", "dep:wgpu", "dep:pollster"]
 ocr = ["ml", "dep:image", "dep:safetensors", "dep:tokio", "dep:heif-oxide"]
 reranking = ["ml", "dep:tokenizers"]
@@ -80,6 +80,11 @@ grep-regex = { workspace = true, optional = true }
 grep-searcher = { workspace = true, optional = true }
 grep-printer = { workspace = true, optional = true }
 termcolor = { workspace = true, optional = true }
+rusqlite = { workspace = true, optional = true }
+tantivy = { workspace = true, optional = true }
+sqlite-vec = { workspace = true, optional = true }
+globset = { workspace = true, optional = true }
+tracing = { workspace = true, optional = true }
 
 [build-dependencies]
 onnx-ir = { workspace = true }

@@ -31,12 +31,11 @@ mod models;
 #[cfg(test)]
 mod tests;
 
-use std::path::PathBuf;
+use std::{ops::Range, path::PathBuf};
 
 use anyhow::Context;
 use burn::tensor::Tensor;
 use burn_dispatch::DispatchDevice;
-use serde::{Deserialize, Serialize};
 
 use crate::embedding::models::bert::{
     BertEmbeddingModel, PoolingStrategy, load_pretrained_bert_embedding,
@@ -48,8 +47,10 @@ use crate::embedding::models::xlm_roberta::{
     XlmRobertaEmbeddingModel, load_pretrained_xlm_roberta_embedding,
 };
 use crate::ml::backend::{self, Backend};
+use crate::ml::chunking::{ChunkContext, chunk_ranges};
 use crate::ml::text::{resolve_batch_size, validate_output_count};
 
+pub use crate::embedding_model::EmbeddingModel;
 pub use error::EmbeddingError;
 
 type Result<T> = std::result::Result<T, EmbeddingError>;
@@ -76,44 +77,6 @@ fn tensor2_to_rows_f32(
         .collect())
 }
 
-/// Supported embedding model checkpoints.
-#[derive(
-    Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum EmbeddingModel {
-    /// `sentence-transformers/all-MiniLM-L6-v2`.
-    MiniLmL6,
-    /// `sentence-transformers/all-MiniLM-L12-v2`.
-    #[default]
-    MiniLmL12,
-    /// `BAAI/bge-small-en-v1.5`.
-    BgeSmallEnV15,
-    /// `BAAI/bge-base-en-v1.5`.
-    BgeBaseEnV15,
-    /// `BAAI/bge-large-en-v1.5`.
-    BgeLargeEnV15,
-    /// `sentence-transformers/all-mpnet-base-v2`.
-    AllMpnetBaseV2,
-    /// `BAAI/bge-m3` dense embeddings.
-    BgeM3,
-}
-
-impl EmbeddingModel {
-    /// Hugging Face repository for this checkpoint.
-    fn repo_id(self) -> &'static str {
-        match self {
-            Self::MiniLmL6 => "sentence-transformers/all-MiniLM-L6-v2",
-            Self::MiniLmL12 => "sentence-transformers/all-MiniLM-L12-v2",
-            Self::BgeSmallEnV15 => "BAAI/bge-small-en-v1.5",
-            Self::BgeBaseEnV15 => "BAAI/bge-base-en-v1.5",
-            Self::BgeLargeEnV15 => "BAAI/bge-large-en-v1.5",
-            Self::AllMpnetBaseV2 => "sentence-transformers/all-mpnet-base-v2",
-            Self::BgeM3 => "BAAI/bge-m3",
-        }
-    }
-}
-
 #[derive(Debug)]
 enum LoadedEmbeddingModel {
     Bert(BertEmbeddingModel<Backend>),
@@ -138,6 +101,36 @@ pub struct TextEmbedder {
 }
 
 impl TextEmbedder {
+    /// Identifies loaded assets, effective tokenization and embedding semantics.
+    #[cfg(feature = "indexing")]
+    pub(crate) fn fingerprint(&self) -> Result<String> {
+        const EMBEDDING_SEMANTICS_VERSION: &str =
+            "trimmed-input-model-pooling-l2-v1";
+        let (tokenizer, artifact) = match &self.model {
+            LoadedEmbeddingModel::Bert(model) => {
+                (model.tokenizer(), &model.artifact_identity)
+            }
+            LoadedEmbeddingModel::Mpnet(model) => {
+                (model.tokenizer(), &model.artifact_identity)
+            }
+            LoadedEmbeddingModel::XlmRoberta(model) => {
+                (model.tokenizer(), &model.artifact_identity)
+            }
+        };
+        let tokenizer = tokenizer.to_string(false).map_err(|error| {
+            EmbeddingError::inference(anyhow::anyhow!(error.to_string()))
+        })?;
+        Ok(blake3::hash(
+            format!(
+                "{}:{EMBEDDING_SEMANTICS_VERSION}:{artifact}:{tokenizer}",
+                self.model_kind.repo_id()
+            )
+            .as_bytes(),
+        )
+        .to_hex()
+        .to_string())
+    }
+
     /// Loads the embedding model from `options` onto the default device.
     pub async fn new(options: TextEmbedderOptions) -> Result<Self> {
         Self::new_on(backend::active_device(), options).await
@@ -261,6 +254,45 @@ impl TextEmbedder {
     /// Embeds a single document and returns one embedding vector.
     pub fn embed(&self, document: impl AsRef<str>) -> Result<Vec<f32>> {
         self.embed_with_prompt(document, None)
+    }
+
+    /// Splits source text into overlapping UTF-8 byte ranges fitting this model.
+    ///
+    /// Ranges refer to the original text and can be embedded with [`Self::embed_batch`].
+    /// Empty or whitespace-only text produces no chunks.
+    pub fn chunk_text(
+        &self,
+        document: impl AsRef<str>,
+    ) -> Result<Vec<Range<usize>>> {
+        self.chunk_text_with_prompt(document, None)
+    }
+
+    /// Splits source text while reserving this model's tokens for a prefix.
+    ///
+    /// Embed the returned slices with the same prompt to retain the token budget.
+    pub fn chunk_text_with_prompt(
+        &self,
+        document: impl AsRef<str>,
+        prompt: Option<&str>,
+    ) -> Result<Vec<Range<usize>>> {
+        let tokenizer = match &self.model {
+            LoadedEmbeddingModel::Bert(model) => model.tokenizer(),
+            LoadedEmbeddingModel::Mpnet(model) => model.tokenizer(),
+            LoadedEmbeddingModel::XlmRoberta(model) => model.tokenizer(),
+        };
+        let max_length = tokenizer
+            .get_truncation()
+            .context("embedding tokenizer has no input limit")
+            .map_err(EmbeddingError::inference)?
+            .max_length;
+
+        chunk_ranges(
+            document.as_ref(),
+            tokenizer,
+            max_length,
+            ChunkContext::Single { prefix: prompt },
+        )
+        .map_err(EmbeddingError::inference)
     }
 
     /// Embeds a single document with an optional input prompt.

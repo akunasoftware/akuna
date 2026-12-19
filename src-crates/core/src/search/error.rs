@@ -9,6 +9,10 @@ pub enum SearchError {
     /// The search pattern is invalid.
     #[error("invalid pattern: {0}")]
     InvalidPattern(#[from] grep_regex::Error),
+    /// A Space could not be traversed with its configured rules.
+    #[cfg(feature = "indexing")]
+    #[error("Space traversal failed: {0}")]
+    Walk(#[from] ignore::Error),
     /// File-type detection failed to initialize or run.
     #[error("detection failed: {0}")]
     Detection(#[from] DetectionError),

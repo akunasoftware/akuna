@@ -20,6 +20,9 @@ pub const PACKAGE_NAME: &str = "akuna";
 /// Shared application configuration.
 pub mod config;
 
+/// Embedding checkpoint selection independent of inference features.
+pub mod embedding_model;
+
 /// Index configuration and feature-gated indexing APIs.
 pub mod indexing;
 

@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=./config.schema.json
+
+# Local development example for the currently implemented configuration schema.
+# Under the agreed project-root convention, "." denotes this repository.
+index:
+  spaces:
+    - name: project
+      type: local
+      path: .

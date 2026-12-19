@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Index · __APP_NAME__</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #152542;
+  --muted: #53647a;
+  --line: #d8e1ed;
+  --blue: #144fd4;
+  --pale: #eef4ff;
+  font: 16px/1.55 system-ui, sans-serif;
+  color: var(--ink);
+  background: #f7f9fc;
+}
+* { box-sizing: border-box }
+body, h1, h2, p, ol { margin: 0 }
+main, header > div { width: min(960px, 92%); margin: auto }
+header { background: white; border-bottom: 1px solid var(--line) }
+header > div, .row, .toolbar, .bar, .heading, nav { display: flex; align-items: center; gap: 12px }
+header > div { min-height: 70px; padding-block: 12px }
+strong { font-size: 1.24rem; letter-spacing: -.045em; text-transform: capitalize }
+#health { margin-left: auto; color: var(--muted); text-align: right; font-size: .87rem }
+#health::before { content: ""; background: #c87a19; display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; margin-right: .5rem }
+#health.ready::before { background: #008873 }
+main { padding: clamp(32px, 6vw, 70px) 0 64px }
+h1 { font-size: clamp(1.85rem, 5vw, 2.65rem); letter-spacing: -.05em; line-height: 1.2 }
+h2 { font-size: 1.18rem; letter-spacing: -.025em; overflow-wrap: anywhere }
+#metrics, #message, small, #location { color: var(--muted) }
+#metrics { margin: 8px 0 24px; font-variant-numeric: tabular-nums }
+button, input, select { font: inherit; color: inherit; min-width: 0 }
+button, select { background: white; border: 1px solid var(--line); border-radius: 9px; cursor: pointer; min-height: 42px; padding: 7px 14px }
+button:hover, select:hover { background: var(--pale); border-color: #98b3ec }
+:focus-visible { outline: 3px solid #1663eb; outline-offset: 3px }
+button:disabled { cursor: default; opacity: .5 }
+fieldset { margin: 0; padding: 0; border: 0; min-width: 0 }
+.bar { background: white; padding: 9px; border: 1px solid #bdcce0; border-radius: 16px; box-shadow: 0 4px 14px #172f6509 }
+.bar:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px #1f57d51a }
+.bar > svg { margin-left: 10px; flex-shrink: 0; color: var(--muted) }
+input { flex: 1; border: 0; background: transparent; padding: 8px 0; outline: none }
+.bar button { background: var(--blue); color: white; border-color: transparent; padding: 10px 24px; font-weight: 600 }
+.bar button:hover { background: #0e40b4 }
+.toolbar { flex-wrap: wrap; margin: 15px 0 36px; font-size: .9rem }
+.toolbar label { display: flex; align-items: center; gap: 8px; color: var(--muted); min-width: 0 }
+select { max-width: 18rem; width: auto; padding-inline: 10px; color: var(--ink) }
+#clear { color: var(--blue); margin-left: auto; background: transparent; border: none }
+.heading { justify-content: space-between; margin-bottom: 10px }
+#message { font-size: .92rem; margin-bottom: 12px; overflow-wrap: anywhere }
+#message:empty, [hidden] { display: none }
+#message.error, #health.error { color: #a42c22 }
+ol { list-style: none; padding: 0 }
+li + li { margin-top: 8px }
+.row { text-align: left; width: 100%; padding: 18px 20px; border-radius: 12px; overflow-wrap: anywhere }
+.row::after { content: ""; flex-shrink: 0; width: 7px; height: 7px; border: solid #7386a1; border-width: 2px 2px 0 0; transform: rotate(45deg); margin: 0 5px 0 auto }
+.row b { display: block; font-weight: 600 }
+.row small { display: block; margin-top: 3px; font-variant-numeric: tabular-nums }
+.preview { display: block; font-size: .94rem; margin-top: 10px; white-space: pre-line }
+nav { justify-content: center; margin-top: 20px }
+dialog { width: min(840px, 94%); max-height: 88dvh; padding: 0; border: 0; border-radius: 16px; color: inherit; box-shadow: 0 18px 80px #041e4566 }
+dialog::backdrop { background: #0e214774 }
+dialog .heading { position: sticky; top: 0; background: white; border-bottom: 1px solid var(--line); padding: 18px 24px; margin: 0 }
+#location { font-size: .85rem; overflow-wrap: anywhere }
+pre { padding: 24px; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: .95rem/1.7 ui-monospace, monospace }
+@media (max-width: 560px) {
+  .bar { gap: 6px }
+  .bar > svg { display: none }
+  .bar button, .row { padding: 10px 12px }
+  input { padding-left: 6px }
+  .toolbar { gap: 8px; margin-bottom: 24px }
+  .toolbar label { flex: 1 1 100%; justify-content: space-between }
+  select { width: 70% }
+  #clear { margin-left: 0; padding-left: 0 }
+  dialog .heading, pre { padding: 14px }
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+      <defs><linearGradient id="mark" x2="1" y2="1"><stop stop-color="#00bba7"/><stop offset="1" stop-color="#155dfc"/></linearGradient></defs>
+      <path fill="url(#mark)" d="M2 33 14 3h8l12 30h-8L18 12l-3 9h6l2.6 6H12.5L10 33Z"/>
+    </svg>
+    <strong>__APP_NAME__</strong>
+    <span id="health" role="status">Connecting…</span>
+    <button id="reload" type="button" aria-label="Refresh index overview">Refresh</button>
+  </div>
+</header>
+<main>
+  <h1>Search your index</h1>
+  <p id="metrics">Loading Spaces…</p>
+  <form role="search">
+    <fieldset disabled>
+      <div class="bar">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="10" cy="10" r="7"/><path d="m15 15 7 7"/>
+        </svg>
+        <input type="search" id="query" aria-label="Search indexed text and paths" placeholder="Search text and paths" autocomplete="off">
+        <button>Search</button>
+      </div>
+      <div class="toolbar">
+        <label>Space <select id="space"><option value="">All Spaces</option></select></label>
+        <label>Method
+          <select id="mode">
+            <option value="hybrid">Hybrid</option>
+            <option value="keyword">Keyword</option>
+            <option value="similarity">Similarity</option>
+          </select>
+        </label>
+        <button id="clear" type="button" hidden>Clear search</button>
+      </div>
+    </fieldset>
+  </form>
+  <section aria-labelledby="heading">
+    <div class="heading"><h2 id="heading">Spaces</h2></div>
+    <p id="message" role="status"></p>
+    <ol id="list"></ol>
+    <nav aria-label="File pages" hidden>
+      <button id="previous">Previous</button>
+      <span id="page"></span>
+      <button id="next">Next</button>
+    </nav>
+  </section>
+</main>
+<dialog aria-labelledby="title">
+  <div class="heading">
+    <div><p id="location"></p><h2 id="title"></h2></div>
+    <button id="close" autofocus>Close</button>
+  </div>
+  <pre id="content" tabindex="0"></pre>
+</dialog>
+<script>
+"use strict";
+const $ = selector => document.querySelector(selector);
+const query = $("#query");
+const space = $("#space");
+const mode = $("#mode");
+const list = $("#list");
+const reader = $("dialog");
+const size = 30;
+const number = n => n.toLocaleString();
+const count = (n, noun) => number(n) + " " + noun + (n === 1 ? "" : "s");
+const knowledge = "/api/knowledge/";
+const params = values => "?" + new URLSearchParams(values);
+let sources = [];
+let offset = 0;
+let browsing, reading, retry;
+
+async function request(url, signal, body) {
+  const options = { signal, cache: "no-store" };
+  if (body) {
+    options.method = "POST";
+    options.headers = { "Content-Type": "application/json" };
+    options.body = JSON.stringify(body);
+  }
+  const response = await fetch(url, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Request failed (" + response.status + ")");
+  return data;
+}
+
+function message(text, error = false) {
+  $("#message").classList.toggle("error", error);
+  $("#message").textContent = text;
+}
+
+function row(title, detail, action, preview) {
+  const item = document.createElement("li");
+  const button = document.createElement("button");
+  button.className = "row";
+  button.onclick = action;
+  const description = document.createElement("span");
+  const label = document.createElement("b");
+  label.textContent = title;
+  const meta = document.createElement("small");
+  meta.textContent = detail;
+  description.append(label, meta);
+  if (preview) {
+    const excerpt = document.createElement("span");
+    excerpt.className = "preview";
+    excerpt.textContent = preview;
+    description.append(excerpt);
+  }
+  button.append(description);
+  item.append(button);
+  list.append(item);
+}
+
+async function read(file) {
+  reading?.abort();
+  reading = new AbortController();
+  const { signal } = reading;
+  $("#location").textContent = file.space + " · Indexed text";
+  $("#title").textContent = file.path;
+  $("#content").textContent = "Loading text…";
+  reader.showModal();
+  reader.scrollTop = 0;
+  try {
+    const data = await request(knowledge + "files/content" + params({
+      space: file.space, path: file.path
+    }), signal);
+    if (!signal.aborted) $("#content").textContent = data.text || "This file has no extracted text.";
+  } catch (error) {
+    if (!signal.aborted) $("#content").textContent = error.message;
+  }
+}
+
+function reset() {
+  browsing?.abort();
+  browsing = new AbortController();
+  list.replaceChildren();
+  $("nav").hidden = true;
+  return browsing.signal;
+}
+
+async function show(start = 0) {
+  const signal = reset();
+  const term = query.value.trim();
+  const scope = space.value;
+  offset = start;
+  $("#clear").hidden = !term;
+  $("#heading").textContent = term ? "Results for “" + term + "”" : scope ? "Files in " + scope : "Spaces";
+  if (!term && !scope) {
+    message(sources.length ? "" : "No Spaces configured.");
+    for (const source of sources) {
+      row(source.name, count(source.files, "file") + " · " + count(source.chunks, "chunk"), () => {
+        space.value = source.name;
+        show();
+        query.focus();
+      });
+    }
+    return;
+  }
+  message(term ? "Searching…" : "Loading files…");
+  try {
+    const files = term
+      ? await request("/api/search", signal, {
+          query: term, options: { space: scope || null, mode: mode.value, limit: size }
+        })
+      : await request(knowledge + "files" + params({ space: scope, offset, limit: size }), signal);
+    if (signal.aborted) return;
+    if (term) {
+      message(files.length ? "Showing " + count(files.length, "ranked file") : "No matches. Try another method or Space.");
+    } else {
+      const total = sources.find(entry => entry.name === scope).files;
+      message(files.length ? "" : "No indexed files on this page.");
+      $("#page").textContent = "Page " + number(1 + offset / size);
+      $("#previous").disabled = !offset;
+      $("#next").disabled = files.length < size || offset + files.length >= total;
+      $("nav").hidden = !offset && $("#next").disabled;
+    }
+    for (const file of files) {
+      const detail = term
+        ? file.space + " · Chunk " + number(file.ordinal + 1) + " · Score " + file.score.toFixed(3)
+        : count(file.bytes, "byte") + " · " + count(file.chunks, "chunk");
+      row(file.path, detail, () => read(file), file.preview);
+    }
+  } catch (error) {
+    if (!signal.aborted) message(error.message, true);
+  }
+}
+
+async function connect() {
+  clearTimeout(retry);
+  const signal = reset();
+  const health = $("#health");
+  $("fieldset").disabled = true;
+  health.className = "";
+  health.textContent = "Connecting…";
+  $("#metrics").textContent = "Loading Spaces…";
+  message("");
+  try {
+    const state = await request("/health", signal);
+    if (signal.aborted) return;
+    if (!state.ready) {
+      health.textContent = "Starting";
+      message(state.last_error || "Preparing the index…", state.degraded);
+      retry = setTimeout(connect, 2000);
+      return;
+    }
+    const catalog = await request(knowledge + "sources", signal);
+    if (signal.aborted) return;
+    sources = catalog;
+    const selected = space.value;
+    space.replaceChildren(new Option("All Spaces", ""));
+    for (const source of sources) space.add(new Option(source.name, source.name));
+    if (sources.some(source => source.name === selected)) space.value = selected;
+    const total = key => sources.reduce((sum, source) => sum + source[key], 0);
+    $("#metrics").textContent = [
+      count(sources.length, "Space"), count(total("files"), "file"), count(total("chunks"), "chunk")
+    ].join("   ·   ");
+    health.className = state.degraded ? "error" : "ready";
+    health.textContent = state.degraded ? "Degraded" : "Ready";
+    health.title = state.last_error || "";
+    $("fieldset").disabled = false;
+    show();
+  } catch (error) {
+    if (signal.aborted) return;
+    health.className = "error";
+    health.textContent = "Unavailable";
+    $("#metrics").textContent = "Could not load the index.";
+    message(error.message + " Select Refresh to retry.", true);
+  }
+}
+
+$("form").onsubmit = event => { event.preventDefault(); show(); };
+space.onchange = () => show();
+mode.onchange = () => { if (query.value.trim()) show(); };
+query.oninput = () => { if (!query.value.trim()) show(); };
+$("#clear").onclick = () => { query.value = ""; show(); query.focus(); };
+$("#reload").onclick = connect;
+$("#previous").onclick = () => { show(offset - size); query.focus(); };
+$("#next").onclick = () => { show(offset + size); query.focus(); };
+$("#close").onclick = () => reader.close();
+reader.onclose = () => reading.abort();
+connect();
+</script>
+</body>
+</html>

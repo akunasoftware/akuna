@@ -194,6 +194,85 @@ impl TextReranker {
             .map_err(RerankingError::inference)
     }
 
+    /// Returns the highest raw relevance score across model-sized document windows.
+    /// Preserves the complete query and rejects documents without usable text.
+    pub fn score_windows(
+        &self,
+        query: impl AsRef<str>,
+        document: impl AsRef<str>,
+    ) -> Result<f32> {
+        self.score_windows_with_context(query.as_ref(), document.as_ref(), "")
+    }
+
+    /// Repeats retained source context in every independently scored window.
+    pub(crate) fn score_windows_with_context(
+        &self,
+        query: &str,
+        document: &str,
+        prefix: &str,
+    ) -> Result<f32> {
+        self.score_windows_batch(query, &[(document, prefix)])?
+            .pop()
+            .context("expected one windowed document score")
+            .map_err(RerankingError::inference)
+    }
+
+    /// Scores independent documents using the existing bounded inference batches.
+    pub(crate) fn score_windows_batch(
+        &self,
+        query: &str,
+        documents: &[(&str, &str)],
+    ) -> Result<Vec<f32>> {
+        let windows = documents
+            .iter()
+            .map(|(document, prefix)| {
+                let (document, prefix) = if document.trim().is_empty()
+                    && !prefix.trim().is_empty()
+                {
+                    (*prefix, "")
+                } else {
+                    (*document, *prefix)
+                };
+                let (prefix, windows) = self
+                    .model
+                    .document_windows(query, document, prefix)
+                    .map_err(RerankingError::inference)?;
+                if windows.is_empty() {
+                    return Err(RerankingError::inference(anyhow::anyhow!(
+                        "document has no usable text to rerank"
+                    )));
+                }
+                Ok(windows
+                    .into_iter()
+                    .map(|range| format!("{prefix}{}", &document[range]))
+                    .collect::<Vec<_>>())
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let pairs = windows
+            .iter()
+            .flatten()
+            .map(|document| (query, document.as_str()))
+            .collect::<Vec<_>>();
+        let scores = self.score_batch_inner(&pairs, None)?;
+        if scores.iter().any(|score| !score.is_finite()) {
+            return Err(RerankingError::inference(anyhow::anyhow!(
+                "reranker returned a non-finite window score"
+            )));
+        }
+        let mut scores = scores.into_iter();
+        windows
+            .iter()
+            .map(|windows| {
+                scores
+                    .by_ref()
+                    .take(windows.len())
+                    .reduce(f32::max)
+                    .context("document has no window scores to rerank")
+                    .map_err(RerankingError::inference)
+            })
+            .collect()
+    }
+
     /// Scores many query/document pairs in batches.
     pub fn score_batch<Q, D>(
         &self,

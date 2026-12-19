@@ -1,4 +1,4 @@
-//! Command dispatch only loads application configuration for indexing.
+//! Only index, search and serve load application configuration.
 
 use std::fs;
 use std::process::{Command, Stdio};
@@ -8,7 +8,7 @@ use anyhow::Result;
 use tempfile::tempdir;
 
 #[test]
-fn only_index_requires_config() -> Result<()> {
+fn config_scope() -> Result<()> {
     let root = tempdir()?;
     let home = root.path().join("home");
     fs::create_dir(&home)?;
@@ -25,6 +25,8 @@ fn only_index_requires_config() -> Result<()> {
             vec!["extract", "input.txt", "--text"],
             vec!["grep", "needle", "input.txt", "--color", "never"],
             vec!["index"],
+            vec!["search", "needle"],
+            vec!["serve"],
         ] {
             let output = Command::new(env!("CARGO_BIN_EXE_akuna"))
                 .args(&args)
@@ -36,7 +38,7 @@ fn only_index_requires_config() -> Result<()> {
                 .stdin(Stdio::null())
                 .output()?;
             let stderr = String::from_utf8(output.stderr)?;
-            if args[0] == "index" {
+            if matches!(args[0], "index" | "search" | "serve") {
                 assert!(!output.status.success(), "{contents:?}: {stderr}");
                 if contents.is_none() {
                     assert!(stderr.contains("No configuration found"));

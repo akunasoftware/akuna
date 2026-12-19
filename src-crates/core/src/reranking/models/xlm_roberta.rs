@@ -1,3 +1,4 @@
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -13,6 +14,7 @@ use burn_store::{
 use serde::Deserialize;
 use tokenizers::{EncodeInput, Tokenizer, TruncationParams};
 
+use crate::ml::chunking::{ChunkContext, chunk_ranges, fitting_pair_prefix};
 use crate::ml::text::{
     cls_pooling, download_hf_model_files, xlm_roberta_position_ids,
 };
@@ -197,6 +199,32 @@ impl<B: Backend> SequenceClassificationHead<B> {
 }
 
 impl<B: Backend> XlmRobertaRerankerModel<B> {
+    /// Resolves document windows that retain the complete query during scoring.
+    pub(crate) fn document_windows(
+        &self,
+        query: &str,
+        document: &str,
+        prefix: &str,
+    ) -> Result<(String, Vec<Range<usize>>)> {
+        let prefix = fitting_pair_prefix(
+            &self.tokenizer,
+            self.max_length,
+            query,
+            document,
+            prefix,
+        )?;
+        let ranges = chunk_ranges(
+            document,
+            &self.tokenizer,
+            self.max_length,
+            ChunkContext::Pair {
+                query,
+                prefix: &prefix,
+            },
+        )?;
+        Ok((prefix, ranges))
+    }
+
     /// Scores query/document `pairs`, returning one relevance logit per pair.
     pub(crate) fn score(
         &self,

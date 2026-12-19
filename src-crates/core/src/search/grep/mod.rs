@@ -9,46 +9,68 @@ use std::thread::available_parallelism;
 use grep_printer::{ColorSpecs, StandardBuilder, SummaryBuilder, SummaryKind};
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 use crate::detection::FileTypeDetector;
 use crate::extraction::{ExtractionConfig, extract_bytes, extract_file};
+#[cfg(feature = "indexing")]
+use crate::indexing::Space;
 use crate::search::{SearchError, WalkOptions, walk};
 
 #[cfg(test)]
 mod tests;
 
 /// Options for regex grep search over files.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct GrepOptions {
     /// Pattern to search for.
     pub pattern: String,
     /// Case-insensitive matching.
+    #[serde(default)]
     pub ignore_case: bool,
     /// Smart case: case-sensitive unless the pattern contains uppercase.
     /// Loses to `ignore_case` when both are set.
+    #[serde(default)]
     pub smart_case: bool,
     /// Treat the pattern as literal text.
+    #[serde(default)]
     pub fixed_strings: bool,
     /// Require word boundaries around matches.
+    #[serde(default)]
     pub word_regexp: bool,
     /// Print line numbers.
+    #[serde(default)]
     pub line_number: bool,
     /// Context lines shown around matches.
+    #[serde(default)]
     pub context: usize,
     /// Context lines shown before matches.
+    #[serde(default)]
     pub before_context: usize,
     /// Context lines shown after matches.
+    #[serde(default)]
     pub after_context: usize,
     /// Print only file paths with matches.
+    #[serde(default)]
     pub files_with_matches: bool,
     /// Print only match counts per file.
+    #[serde(default)]
     pub count: bool,
     /// OCR image files before searching them.
+    #[serde(default = "enabled")]
     pub ocr: bool,
     /// Emit ripgrep-style ANSI colors (paths, line numbers, matches).
+    #[serde(default)]
     pub color: bool,
     /// Group results under a per-file path heading, like rg on a terminal.
+    #[serde(default)]
     pub heading: bool,
+}
+
+fn enabled() -> bool {
+    true
 }
 
 impl Default for GrepOptions {
@@ -183,7 +205,9 @@ impl GrepSearcher {
             let detector = Arc::clone(&detector);
             let handle = handle.clone();
             pending.push_back(tokio::task::spawn_blocking(move || {
-                worker.search_file(&detector, &handle, &path)
+                let mut rendered = Vec::new();
+                worker.search_file(&detector, &handle, &path, &mut rendered)?;
+                Ok(rendered)
             }));
         }
         while !pending.is_empty() {
@@ -196,6 +220,43 @@ impl GrepSearcher {
             .await?;
         }
         Ok(())
+    }
+
+    /// Searches a resolved Space under its configured traversal and OCR policy.
+    /// Streams matches directly into the supplied writer, excluding index storage
+    /// and symbolic links that resolve outside the Space.
+    #[cfg(feature = "indexing")]
+    pub async fn search_space<W>(
+        &self,
+        space: &Space,
+        data_dir: &Path,
+        mut output: W,
+    ) -> Result<W, SearchError>
+    where
+        W: Write + Send + 'static,
+    {
+        let mut worker = self.clone();
+        worker.ocr &= space.ocr;
+        let space = space.clone();
+        let data_dir = data_dir.to_owned();
+        let handle = tokio::runtime::Handle::current();
+        tokio::task::spawn_blocking(move || {
+            let detector = FileTypeDetector::new()?;
+            for entry in space.walker(&space.path, &data_dir)? {
+                let entry = entry?;
+                if !entry.file_type().is_some_and(|kind| kind.is_file()) {
+                    continue;
+                }
+                let path = entry.path().canonicalize()?;
+                if !path.starts_with(&space.path) || path.starts_with(&data_dir)
+                {
+                    continue;
+                }
+                worker.search_file(&detector, &handle, &path, &mut output)?;
+            }
+            Ok(output)
+        })
+        .await?
     }
 
     /// Searches raw input bytes, printing matches to `output`.
@@ -231,13 +292,14 @@ impl GrepSearcher {
     }
 
     // Searches one file, dispatching by detected type, and renders the
-    // results into a buffer.
+    // results into the caller's writer.
     fn search_file(
         &self,
         detector: &FileTypeDetector,
         handle: &tokio::runtime::Handle,
         path: &Path,
-    ) -> Result<Vec<u8>, SearchError> {
+        output: impl Write,
+    ) -> Result<(), SearchError> {
         // Extension rules are cheap; the model only sees binary-looking
         // files with unknown extensions.
         let extension = path
@@ -257,7 +319,7 @@ impl GrepSearcher {
             _ if head_looks_textual(path) => true,
             _ => match detector.identify_file(path) {
                 Ok(detected) => detected.info().is_text,
-                Err(_) => return Ok(Vec::new()),
+                Err(_) => return Ok(()),
             },
         };
 
@@ -272,13 +334,11 @@ impl GrepSearcher {
                 .and_then(|result| result.text.filter(|text| !text.is_empty()));
             match extracted.as_deref() {
                 Some(text) => Source::Text(text.as_bytes()),
-                None => return Ok(Vec::new()),
+                None => return Ok(()),
             }
         };
 
-        let mut rendered = Vec::new();
-        self.print_source(Some(path), source, &mut rendered)?;
-        Ok(rendered)
+        self.print_source(Some(path), source, output)
     }
 
     // Searches one source into the given writer. A label prints the source

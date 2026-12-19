@@ -15,10 +15,10 @@ pub(crate) fn load() -> Result<AppConfig> {
         .context("Could not determine the working directory")?;
     let directory_name = format!(".{APP_NAME}");
     let user =
-        dirs::config_dir().map(|directory| directory.join(&directory_name));
+        dirs::home_dir().map(|directory| directory.join(&directory_name));
     if let Some((config, directory)) = find(&start, user.as_deref())? {
         tracing::debug!(path = %directory.display(), "Loaded configuration");
-        return Ok(config);
+        return resolve(config, &directory, user.as_deref());
     }
 
     let local = start.join(directory_name);
@@ -36,8 +36,38 @@ pub(crate) fn load() -> Result<AppConfig> {
         &mut io::stderr().lock(),
     )?;
     create(&directory)?;
-    AppConfig::load_dir(&directory)?
-        .context("Created configuration could not be loaded")
+    let config = AppConfig::load_dir(&directory)?
+        .context("Created configuration could not be loaded")?;
+    resolve(config, &directory, user.as_deref())
+}
+
+fn resolve(
+    mut config: AppConfig,
+    directory: &Path,
+    user: Option<&Path>,
+) -> Result<AppConfig> {
+    let is_user = user.is_some_and(|user| directory == user);
+    let base = if is_user {
+        dirs::home_dir().context("User home directory is unavailable")?
+    } else {
+        directory
+            .parent()
+            .context("Project configuration has no parent directory")?
+            .to_path_buf()
+    };
+    let data = if is_user {
+        dirs::data_local_dir()
+            .context("User application data directory is unavailable")?
+            .join(APP_NAME)
+            .join("index")
+    } else {
+        directory.join("data")
+    };
+    config
+        .index
+        .resolve_paths(&base, &data)
+        .context("Could not resolve index paths")?;
+    Ok(config)
 }
 
 fn find(

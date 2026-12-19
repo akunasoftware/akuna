@@ -12,6 +12,37 @@ pub(crate) struct HfModelFiles {
     pub(crate) tokenizer_path: PathBuf,
 }
 
+impl HfModelFiles {
+    /// Identifies the resolved content-addressed Hugging Face cache assets.
+    #[cfg(feature = "indexing")]
+    pub(crate) fn artifact_identity(&self) -> Result<String> {
+        let mut fingerprint = blake3::Hasher::new();
+        for path in
+            [&self.config_path, &self.weights_path, &self.tokenizer_path]
+        {
+            // Snapshot revisions also identify copied cache assets on systems
+            // where the cache does not use links to content-addressed blobs.
+            let revision = path
+                .parent()
+                .and_then(Path::file_name)
+                .and_then(|name| name.to_str())
+                .context("model cache asset has no UTF-8 snapshot revision")?;
+            fingerprint.update(revision.as_bytes());
+            fingerprint.update(&[0]);
+            let resolved = std::fs::canonicalize(path).with_context(|| {
+                format!("failed to resolve model asset {}", path.display())
+            })?;
+            let identity = resolved
+                .file_name()
+                .and_then(|name| name.to_str())
+                .context("model cache asset has no UTF-8 blob identity")?;
+            fingerprint.update(identity.as_bytes());
+            fingerprint.update(&[0]);
+        }
+        Ok(fingerprint.finalize().to_hex().to_string())
+    }
+}
+
 /// Resolves required model assets.
 pub(crate) async fn download_hf_model_files(
     repo_id: &str,

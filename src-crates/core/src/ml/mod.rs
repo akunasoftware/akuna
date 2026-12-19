@@ -20,6 +20,10 @@ use hf_hub::{Repo, RepoType};
 /// Shared ML backend selection.
 pub(crate) mod backend;
 
+/// Model-aware document token windows.
+#[cfg(any(feature = "embedding", feature = "reranking"))]
+pub(crate) mod chunking;
+
 /// Shared neural network layers.
 #[cfg(feature = "ocr")]
 pub(crate) mod burn_nn;

@@ -26,13 +26,17 @@ mod tests;
 
 use std::path::PathBuf;
 
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
 use ignore::{WalkBuilder, overrides::OverrideBuilder};
 
 pub use error::SearchError;
 pub use grep::{GrepOptions, GrepSearcher};
 
 /// Traversal rules for filesystem search.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
 pub struct WalkOptions {
     /// Glob filters; any positive glob whitelists, `!` prefix excludes.
     pub globs: Vec<String>,
